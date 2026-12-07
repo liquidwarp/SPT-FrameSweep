@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <PropertyGroup>
+        <TargetFramework>netstandard2.1</TargetFramework>
+        <LangVersion>latest</LangVersion>
+        <ModDir>BepInEx\plugins</ModDir>
+        <ManagedDir>$(SPTPath)\EscapeFromTarkov_Data\Managed</ManagedDir>
+        <DefaultItemExcludes>$(DefaultItemExcludes);Tests\**</DefaultItemExcludes>
+    </PropertyGroup>
+
+    <ItemGroup>
+        <Reference Include="$(SPTPath)\BepInEx\core\0Harmony.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\Assembly-CSharp.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\Comfort.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
+    </ItemGroup>
+
+    <Target Name="RequireSPTPath" BeforeTargets="ResolveAssemblyReferences">
+        <Error Condition="'$(SPTPath)' == ''" Text="Run build.ps1 with the path to your SPT 4.1 installation." />
+    </Target>
+</Project>

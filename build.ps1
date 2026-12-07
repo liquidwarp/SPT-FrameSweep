@@ -1,0 +1,38 @@
+param(
+    [string]$SPTPath = 'D:\SPT\4.1 Fika',
+
+    [ValidateSet('Debug', 'Release')]
+    [string]$Configuration = 'Release',
+
+    [switch]$InstallMod,
+
+    [switch]$Test,
+
+    [switch]$PackageRelease
+)
+
+$ErrorActionPreference = 'Stop'
+
+if (-not (Test-Path -LiteralPath "$SPTPath\EscapeFromTarkov_Data\Managed\Assembly-CSharp.dll" -PathType Leaf)) {
+    throw "Missing EscapeFromTarkov_Data/Managed/Assembly-CSharp.dll in '$SPTPath'."
+}
+
+$SPTPath = (Resolve-Path -LiteralPath $SPTPath).Path
+$buildArgs = @(
+    "$PSScriptRoot\FrameSweep.slnx"
+    "-c", $Configuration
+    "-p:SPTPath=$SPTPath"
+    "-p:InstallMod=$($InstallMod.IsPresent)"
+    "-p:PackageRelease=$($PackageRelease.IsPresent)"
+    "-m:1"
+    "-p:NuGetAudit=false"
+    "-tl:off"
+)
+dotnet build @buildArgs
+if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
+
+if ($Test) {
+    $clientAssembly = Join-Path $PSScriptRoot "bin\$Configuration\netstandard2.1\Liquidwarp-FrameSweep.dll"
+    powershell.exe -NoProfile -NonInteractive -File "$PSScriptRoot\Tests\Test-FrameSweep.ps1" -SPTPath $SPTPath -ClientAssembly $clientAssembly
+    if ($LASTEXITCODE -ne 0) { throw "Test-FrameSweep.ps1 failed ($LASTEXITCODE)" }
+}
