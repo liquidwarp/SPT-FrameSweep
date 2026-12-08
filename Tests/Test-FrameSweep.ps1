@@ -179,7 +179,7 @@ Write-Output 'PASS  aligned and offset 60 Hz ADS spring trajectories match stock
 # Keep the render interval constant while changing the reference on an existing history.
 $history = $ctor.Invoke(@(60))
 $frame = 0
-foreach ($fps in 30, 120, 60) {
+foreach ($fps in 30, 120, 144, 60) {
     for ($i = 0; $i -lt 240; $i++) {
         $record.Invoke($history, @(++$frame, [float](1 / 120), [double]0.75, $fps))
     }
@@ -195,8 +195,11 @@ function Test-Transpiler([type]$type, $name, $patchType) {
     $target = $type.GetMethod($name, $flags -bor [Reflection.BindingFlags]::DeclaredOnly)
     $patch = $mod.GetType("Liquidwarp.FrameSweep.Patches.$patchType", $true).GetMethod('Transpiler', $flags)
     $read = [HarmonyLib.PatchProcessor].GetMethod('GetOriginalInstructions', [type[]]@([Reflection.MethodBase], [Reflection.Emit.ILGenerator]))
-    $il = $read.Invoke($null, @($target, $null))
-    $rewritten = $patch.Invoke($null, @($il, $target))
+    $generator = [Reflection.Emit.DynamicMethod]::new('Probe', [void], [type[]]@()).GetILGenerator()
+    $il = $read.Invoke($null, @($target, $generator))
+    $arguments = @($il, $target)
+    if ($patch.GetParameters().Count -eq 3) { $arguments += $generator }
+    $rewritten = $patch.Invoke($null, $arguments)
     $helperCalls = @($rewritten | Where-Object { $_.operand -is [Reflection.MethodInfo] -and $_.operand.Module.Assembly -eq $mod })
     if (!$helperCalls.Count) { throw "No FrameSweep helper in $type.$name" }
     "PASS  transpiled $type.$name"

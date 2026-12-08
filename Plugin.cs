@@ -18,7 +18,7 @@ public sealed class Plugin : BaseUnityPlugin
     {
         ReferenceFps = Config.Bind("Tuning", "Reference FPS", 60, new ConfigDescription(
             "Constant frame rate the enabled fixes reproduce behavior of.",
-            new AcceptableValueRange<int>(30, 120)));
+            new AcceptableValueRange<int>(30, 144)));
         SprintTurning = Config.Bind("Fixes", "Sprint turn limit", true,
             "Maximum turn speed during a sprint consistent at any FPS.");
         AdsTurning = Config.Bind("Fixes", "ADS turn limit", true,

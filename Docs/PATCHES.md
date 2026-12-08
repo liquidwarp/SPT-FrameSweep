@@ -1,12 +1,12 @@
 # Harmony patch inventory
 
-FrameSweep patches **13 runtime targets** in the SPT 4.1 client for EFT build 40743. All hooks are Mono IL transpilers. The four fixes share the F12 **Reference FPS** setting (30–120, default 60). [Client registration and settings](../Plugin.cs)
+FrameSweep patches **13 runtime targets** in the SPT 4.1 client for EFT build 40743. All hooks are Mono IL transpilers. The four fixes share the F12 **Reference FPS** setting (30–144, default 60). [Client registration and settings](../Plugin.cs)
 
 The build tests apply each transpiler to the installed EFT method and check turn limits, sprint inertia and ADS sway at 30, 60, 120 and alternating FPS. [Timing and IL tests](../Tests/Test-FrameSweep.ps1)
 
 ## Client sprint and ADS turn limits
 
-**Sprint turn limit** applies during sprint and its transition to idle. **ADS turn limit** applies while the local player aims a firearm. Repeated mouse callbacks in one rendered frame share one turn allowance across yaw and pitch. [Turning patches](../Patches/Turning.cs)
+**Sprint turn limit** applies during sprint and its transition to idle. **ADS turn limit** applies while the local player aims a firearm. Repeated mouse callbacks in one rendered frame share one turn allowance across yaw and pitch. When a prone or mounted collision blocks yaw, only the pitch component counts toward that allowance. [Turning patches](../Patches/Turning.cs)
 
 | Patch | Target | Hook | Feature |
 | --- | --- | --- | --- |

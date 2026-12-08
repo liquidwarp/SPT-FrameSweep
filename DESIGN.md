@@ -10,7 +10,7 @@ In both builds, the same four player-visible effects trace to three calculations
 
 **`1.3.5.1-48982`** — The December 3 snapshot provides method and field names. The critical arithmetic was checked in the installed `GameAssembly.dll`, SHA-256 `7A3D51B010301B32A6B92879D86EF1E79B799D41DDAAD92EACE72A11DB7015A3`. Some recovered C# expressions lose vector components or substitute the wrong variable. [Snapshot and recovery notes][snapshot]
 
-The `spt-4.1` branch implements all four fixes with Mono transpilers. The `spt-5.0` branch contains the build-specific native port. The default reference is stock 60 FPS. On 4.1, F12 exposes **Reference FPS** from 30 to 120. [4.1 patch inventory](Docs/PATCHES.md)
+The `spt-4.1` branch implements all four fixes with Mono transpilers. The `spt-5.0` branch contains the build-specific native port. The default reference is stock 60 FPS. On 4.1, F12 exposes **Reference FPS** from 30 to 144. [4.1 patch inventory](Docs/PATCHES.md)
 
 ## Findings
 

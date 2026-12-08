@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Reflection.Emit;
 using EFT;
 using EFT.WeaponMountingStates;
 using HarmonyLib;
@@ -40,19 +41,31 @@ internal static class Turning
                 yield return AccessTools.DeclaredMethod(type, nameof(MovementState.Rotate));
         }
 
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original)
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions, MethodBase original, ILGenerator generator)
         {
             var code = new List<CodeInstruction>(instructions);
-            PatchSite.ReplaceCall(code, original,
-                AccessTools.Method(typeof(MovementState), nameof(MovementState.ClampRotation)), ClampMouseInput);
+            var clamp = AccessTools.Method(typeof(MovementState), nameof(MovementState.ClampRotation));
+            var chargedCap = generator.DeclareLocal(typeof(float));
+            PatchSite.ReplaceCall(code, original, clamp, ClampMouseInput, new CodeInstruction(OpCodes.Ldloca, chargedCap));
+            var type = original.DeclaringType;
+            if (type == typeof(PronePlayerState) || type == typeof(ProneMovePlayerState) || type == typeof(IdleWeaponMountingState))
+            {
+                // These states reject yaw by writing deltaRotation.x = 0 after the clamp.
+                var yaw = AccessTools.Field(typeof(Vector2), nameof(Vector2.x));
+                int i = PatchSite.One(code, original, c => c.StoresField(yaw), "collision yaw rejection");
+                if (i < 2 || !code[i - 2].IsLdarga(1) || !code[i - 1].LoadsConstant(0f))
+                    throw new InvalidOperationException($"Unexpected collision yaw rejection in {original}.");
+                PatchSite.ReplaceCall(code, i, RejectYaw, new CodeInstruction(OpCodes.Ldloc, chargedCap));
+            }
             // These Rotate implementations all write Rotation += deltaRotation.
             return PatchSite.ReplaceCall(code, original,
                 AccessTools.PropertySetter(typeof(MovementContext), nameof(MovementContext.Rotation)), SprintInertia.SetRelativeRotation);
         }
     }
 
-    private static Vector3 ClampMouseInput(MovementState state, Vector3 delta)
+    private static Vector3 ClampMouseInput(MovementState state, Vector3 delta, out float chargedCap)
     {
+        chargedCap = 0f;
         float cap = state.RotationSpeedClamp;
         if (cap <= 0f || _mouseOwner == null || _mouseOwner.MovementContext != state.MovementContext)
             return state.ClampRotation(delta);
@@ -69,9 +82,18 @@ internal static class Turning
         {
             var accepted = state.ClampRotation(delta);
             _remaining = RemainingAllowance(_remaining, accepted.magnitude, cap);
+            chargedCap = cap;
             return accepted;
         }
         finally { state.RotationSpeedClamp = cap; }
+    }
+
+    private static void RejectYaw(ref Vector2 delta, float yaw, float chargedCap)
+    {
+        // The clamp charged the diagonal. Once EFT discards yaw, only pitch costs allowance.
+        if (chargedCap > 0f)
+            _remaining += (delta.magnitude - Mathf.Abs(delta.y)) / chargedCap;
+        delta.x = yaw;
     }
 
     internal static float RemainingAllowance(float remaining, float acceptedDegrees, float liveCap) =>

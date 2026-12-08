@@ -8,6 +8,8 @@ using BepInEx.Configuration;
 using Comfort.Common;
 using EFT;
 using EFT.Animations;
+using EFT.WeaponMounting;
+using EFT.WeaponMountingStates;
 using HarmonyLib;
 using UnityEngine;
 
@@ -22,6 +24,7 @@ namespace Liquidwarp.FrameSweep.Tests
         static MovementState state;
         static MovementContext context;
         static ProceduralWeaponAnimation camera;
+        static bool blocked;
 
         void Awake()
         {
@@ -147,18 +150,19 @@ namespace Liquidwarp.FrameSweep.Tests
             return false;
         }
 
-        static void ResetTurnBudget()
+        static void ResetTurnBudget(float allowance = 0.5f)
         {
             // Make duplicate callbacks deterministic even during the client's zero-delta startup frame.
             var type = typeof(Plugin).Assembly.GetType("Liquidwarp.FrameSweep.Patches.Turning", true);
             AccessTools.Field(type, "_frame").SetValue(null, Time.frameCount);
-            AccessTools.Field(type, "_remaining").SetValue(null, 0.5f);
+            AccessTools.Field(type, "_remaining").SetValue(null, allowance);
         }
-        static float Swipe(float yaw)
+        static float Swipe(float yaw, float pitch = 0f)
         {
             float start = context.Yaw;
             float[] axes = new float[7];
             axes[2] = yaw;
+            axes[3] = pitch;
             new MoveInputTranslator(owner).TranslateAxes(ref axes);
             return Mathf.DeltaAngle(start, context.Yaw);
         }
@@ -195,7 +199,66 @@ namespace Liquidwarp.FrameSweep.Tests
             SetFix("AdsTurning", false);
             Check(Swipe(20), 5, "disabled ADS turn limit");
             SetFix("AdsTurning", true);
+            TestCollisionTurns();
             Put(owner, "_handsController", null);
+        }
+
+        static bool PredictOverlap(ref Vector3 __result)
+        {
+            __result = blocked ? Vector3.right : Vector3.zero;
+            return false;
+        }
+        static bool HasGround(ref bool __result)
+        {
+            __result = true;
+            return false;
+        }
+        static void TestCollisionTurns()
+        {
+            context._playerTransform = new BifacialTransform { Original = owner.gameObject.transform };
+            context._pitchLimit = new Vector2(-90, 90);
+            Patch(typeof(MovementContext), "RotationOverlapPrediction", "PredictOverlap");
+            Patch(typeof(MovementContext), "HasGround", "HasGround");
+            Patch(typeof(MovementContext), "UpdateAnimatorRotationParameters", "Skip");
+            Singleton<GlobalConfiguration>.Instance.MountingSettings = new GlobalConfiguration.MountingGlobalSettings();
+            var mounted = new IdleWeaponMountingState(context, owner);
+            mounted._mountingPointData = new PlayerMountingPointData {
+                MountPointData = new MountPointData(Vector3.zero, Vector3.forward, EMountSideDirection.Right)
+            };
+            mounted.float_4 = 1f;   // Approach complete.
+            mounted.float_11 = 30f; // Allow yaw so the overlap check runs.
+            foreach (var target in new MovementState[] { new PronePlayerState(context), new ProneMovePlayerState(context), mounted })
+            {
+                state = target;
+                state.RotationSpeedClamp = 5f;
+                state.StateSensitivity = 1f;
+                foreach (var input in new[] { new Vector2(5, 0), new Vector2(4, 3) })
+                {
+                    foreach (bool collision in new[] { true, false })
+                    {
+                        blocked = collision;
+                        mounted.float_10 = 0f;
+                        context.Rotation = Vector2.zero;
+                        ResetTurnBudget(1f);
+                        string label = state.GetType().Name + " " + input + " blocked=" + blocked;
+                        Check(Swipe(input.x, input.y), blocked ? 0 : input.x, label + " yaw");
+                        Check(context.Pitch, input.y, label + " pitch");
+                        Swipe(0, 5);
+                        Check(context.Pitch, blocked ? 5 : input.y, label + " second input");
+                    }
+                }
+                // An unclamped or disabled turn must never credit an unspent allowance.
+                blocked = true;
+                mounted.float_10 = 0f;
+                context.Rotation = Vector2.zero;
+                ResetTurnBudget(0f);
+                state.Rotate(Vector2.right * 5f, true);
+                SetFix("AdsTurning", false);
+                Swipe(5);
+                SetFix("AdsTurning", true);
+                Swipe(0, 5);
+                Check(context.Pitch, 0, state.GetType().Name + " bypassed turns");
+            }
         }
 
         static void TestSprint()
@@ -251,14 +314,14 @@ namespace Liquidwarp.FrameSweep.Tests
                 blend._startTime = Time.fixedTime - 0.106f;
                 camera.ProcessEffectors(2f / 60, 2, Vector3.zero, Vector3.zero);
                 Check(spring._pVel.x, 1, "entry at 30 FPS");
-                fps.Value = 121;
-                Check(fps.Value, 120, "maximum reference FPS");
+                fps.Value = 145;
+                Check(fps.Value, 144, "maximum reference FPS");
                 camera.ProcessEffectors(2f / 60, 2, Vector3.zero, Vector3.zero);
                 Check(spring._pVel.x, 1, "editing reference FPS during the same entry");
                 blend._startTime = Time.fixedTime - 0.109f;
                 spring._pVel = Vector3.zero;
                 camera.ProcessEffectors(2f / 60, 2, Vector3.zero, Vector3.zero);
-                Check(spring._pVel.x, 4, "next entry at 120 FPS");
+                Check(spring._pVel.x, 5, "next entry at 144 FPS");
             }
             finally { fps.Value = 60; }
         }
