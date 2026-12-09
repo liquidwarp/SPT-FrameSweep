@@ -1,21 +1,30 @@
-using System.Runtime.CompilerServices;
+using System;
 using BepInEx;
 using BepInEx.Configuration;
-using HarmonyLib;
-using Liquidwarp.FrameSweep.Patches;
+using BepInEx.Logging;
+using BepInEx.Unity.IL2CPP;
 
 namespace Liquidwarp.FrameSweep;
 
 [BepInPlugin(MyModInfo.MOD_GUID, MyModInfo.MOD_NAME, MyModInfo.MOD_VERSION)]
-[BepInDependency("com.SPT.custom", MyModInfo.CLIENT_SPT_VERSION)]
-public sealed class Plugin : BaseUnityPlugin
+[BepInDependency("com.sptushonka.custom", BepInDependency.DependencyFlags.SoftDependency)]
+public sealed class Plugin : BasePlugin
 {
     internal static ConfigEntry<int> ReferenceFps;
     internal static ConfigEntry<bool> SprintTurning, AdsTurning, SprintSpeed, AdsOverswing;
-    private readonly Harmony _harmony = new(MyModInfo.MOD_GUID);
 
-    private void Awake()
+    private static ManualLogSource _log;
+    private static bool _reportedInteropError;
+    internal static void ReportInteropError(Exception ex)
     {
+        if (_reportedInteropError) return;
+        _reportedInteropError = true;
+        _log.LogError(ex);
+    }
+
+    public override void Load()
+    {
+        _log = Log;
         ReferenceFps = Config.Bind("Tuning", "Reference FPS", 60, new ConfigDescription(
             "Constant frame rate the enabled fixes reproduce behavior of.",
             new AcceptableValueRange<int>(30, 144)));
@@ -29,18 +38,15 @@ public sealed class Plugin : BaseUnityPlugin
             "Sight sway when aiming down sights consistent at any FPS.");
         try
         {
-            RuntimeHelpers.RunClassConstructor(typeof(AdsEntry).TypeHandle);
-            RuntimeHelpers.RunClassConstructor(typeof(SprintInertia).TypeHandle);
-            _harmony.PatchAll(typeof(Plugin).Assembly);
-            Logger.LogInfo("Applied the framerate consistency patches.");
+            Native48982.Install();
+            Native48982.Enable();
+            Log.LogInfo("Applied FrameSweep native replacements for EFT 48982.");
         }
         catch
         {
-            // Camera suppression and fixed-tick delivery must be installed together.
-            _harmony.UnpatchSelf();
+            // Render and fixed-step replacements share the same sample cursor.
+            Native48982.Restore();
             throw;
         }
     }
-
-    private void OnDestroy() => _harmony.UnpatchSelf();
 }

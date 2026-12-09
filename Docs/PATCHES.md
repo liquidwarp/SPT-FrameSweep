@@ -1,36 +1,12 @@
-# Harmony patch inventory
+# SPT 5.0 native patches
 
-FrameSweep patches **13 runtime targets** in the SPT 4.1 client for EFT build 40743. All hooks are Mono IL transpilers. The four fixes share the F12 **Reference FPS** setting (30–144, default 60). [Client registration and settings](../Plugin.cs)
+FrameSweep 2.0.0 targets EFT 48982 on Windows x64. The BepInEx IL2CPP plugin verifies the SPT-installed binary's SHA-256 and all 17 instruction sites before installing the replacements in memory. A failed installation restores the sites already changed. [Native sites](../Native/Native48982.cs) · [C++ implementations](../Native/FrameSweep.cpp)
 
-The build tests apply each transpiler to the installed EFT method and check turn limits, sprint inertia and ADS sway at 30, 60, 120 and alternating FPS. [Timing and IL tests](../Tests/Test-FrameSweep.ps1)
+| Feature | Patched code | Behavior |
+| --- | --- | --- |
+| Sprint and ADS turn limits | The virtual `Player.Rotate` call inside `MoveInputTranslator.TranslateAxes`, the base and roll clamp calls, and the prone and mounted clamp-or-ignore branches | Local mouse input uses the live sensitivity and a shared angular allowance for the rendered frame. Each collidable rotation keeps its own refundable yaw charge until the collision test finishes. Both prone states share a native implementation. |
+| Collision and relative turns | Four relative writes to `MovementContext.Rotation` | The prone and mounted callers pass their final yaw to the replacement. A collision that discards yaw refunds that part of the turn allowance. The four writers mark relative changes for the duration of the original setter. |
+| Sprint speed through turns | The `MovingAverage.AddValue` call in `MovementContext.set_Rotation` and the inlined average read in `SprintAcceleration` | EFT supplies the accepted yaw at the native history-write site. Local writes update a reference-rate ring, and non-local writes go directly to the stock method. EFT maintains its stock history and applies its own curve, inertia floor and acceleration. |
+| ADS overswing | The sway blend reset in the aiming setter, the blend-weight branches in `LerpCamera` and `MountedWeaponCamera`, and one `BetterSpring.Process` call in each of the first-person, mounting and stationary strategies | Both cameras check aiming and blindfire before the hook. Each fixed tick consumes samples due before its advance. The camera delivers any remaining samples through render time, including the last impulse if the fade ended between ticks. A blend restart resets the cursor even when two entries share a timestamp. Each entry uses the reference FPS from its first sample. |
 
-## Client sprint and ADS turn limits
-
-**Sprint turn limit** applies during sprint and its transition to idle. **ADS turn limit** applies while the local player aims a firearm. Repeated mouse callbacks in one rendered frame share one turn allowance across yaw and pitch. When a prone or mounted collision blocks yaw, only the pitch component counts toward that allowance. [Turning patches](../Patches/Turning.cs)
-
-| Patch | Target | Hook | Feature |
-| --- | --- | --- | --- |
-| `Turning.Input` | `MoveInputTranslator.TranslateAxes` | Transpiler | Marks the local player's mouse input for the duration of the call to `Player.Rotate`. |
-| `Turning.ClampCallers` | `MovementState.Rotate`, `PronePlayerState.Rotate`, `ProneMovePlayerState.Rotate`, `RollPlayerState.Rotate`, `IdleWeaponMountingState.Rotate` | Transpiler | Scales the active cap for the call to EFT’s clamp and deducts the accepted angle from the frame’s allowance. Marks relative rotation writes so sprint history can distinguish a wide swipe from an absolute heading change. |
-
-## Client sprint speed through turns
-
-**Sprint speed through turns** supplies EFT's sprint inertia curve with signed yaw averaged over the configured number of samples at the selected reference rate. A reversal can cancel an earlier turn. [Sprint inertia patches](../Patches/SprintInertia.cs) · [Turn history](../TurnHistory.cs)
-
-| Patch | Target | Hook | Feature |
-| --- | --- | --- | --- |
-| `SprintInertia.Rotation` | `MovementContext.Rotation` setter | Transpiler | Records the local player's accepted yaw after EFT updates its own history. With unrestricted yaw, relative turns retain their direction through the ±360° wrap and absolute headings use the shortest arc. Restricted turns follow the permitted arc. |
-| `SprintInertia.CurveInput` | `MovementContext.SprintAcceleration` | Transpiler | Supplies the corrected average when EFT evaluates the local player's sprint curve. EFT then applies its inertia floor and acceleration. |
-
-## Client ADS entry sway
-
-**ADS overswing** samples the weapon's entry sway at the reference rate selected for each local first-person ADS entry. The camera and spring share the next sample index so each impulse reaches the spring once, including when the player briefly aims between physics ticks. [ADS entry patches](../Patches/AdsEntry.cs)
-
-| Patch | Target | Hook | Feature |
-| --- | --- | --- | --- |
-| `AdsEntry.Camera` | `ProceduralWeaponAnimation.LerpCamera`, `ProceduralWeaponAnimation.MountedWeaponCamera` | Transpiler | At the camera's entry-sway call, applies samples due through the render timestamp. A quick release leaves the rendered impulse in the spring. |
-| `AdsEntry.Effectors` | `FirstPersonStrategy.ProcessEffectors`, `MountingStrategy.ProcessEffectors`, `StationaryStrategy.ProcessEffectors` | Transpiler | On each fixed tick, applies the samples due strictly before that tick and advances the sway spring. |
-
-## Test-only hooks
-
-The Unity probe loads the packaged mod in a disposable client. It checks repeated mouse input, sprint curve input, ADS entry impulses, and live changes to the four fixes and reference FPS. [Probe hooks](../Tests/CompatibilityProbe.cs) · [Probe runner](../Tests/Invoke-CompatibilityProbe.ps1)
+The offline suite checks the pinned native sites, the compiled C++ calling convention, turn budgets and ADS impulses across frame schedules. The disposable Unity probe drives the game methods with the built plugin and exercises the stock paths with the fixes disabled. [Offline checks](../Tests/Test-Native.ps1) · [Unity probe](../Tests/NativeProbe.cs)

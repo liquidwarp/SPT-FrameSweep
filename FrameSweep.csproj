@@ -1,23 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
-
     <PropertyGroup>
-        <TargetFramework>netstandard2.1</TargetFramework>
+        <TargetFramework>net10.0</TargetFramework>
         <LangVersion>latest</LangVersion>
         <ModDir>BepInEx\plugins</ModDir>
-        <ManagedDir>$(SPTPath)\EscapeFromTarkov_Data\Managed</ManagedDir>
+        <ManagedDir>$(SPTPath)\BepInEx\interop</ManagedDir>
         <DefaultItemExcludes>$(DefaultItemExcludes);Tests\**</DefaultItemExcludes>
+        <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     </PropertyGroup>
-
     <ItemGroup>
-        <Reference Include="$(SPTPath)\BepInEx\core\0Harmony.dll" Private="false" />
-        <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.Core.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\Il2CppInterop.Runtime.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\MonoMod.Core.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\Iced.dll" Private="false" />
+        <Reference Include="$(ManagedDir)\Il2Cppmscorlib.dll;$(ManagedDir)\Assembly-CSharp-firstpass.dll" Private="false" />
         <Reference Include="$(ManagedDir)\Assembly-CSharp.dll" Private="false" />
         <Reference Include="$(ManagedDir)\Comfort.dll" Private="false" />
         <Reference Include="$(ManagedDir)\UnityEngine.dll" Private="false" />
         <Reference Include="$(ManagedDir)\UnityEngine.CoreModule.dll" Private="false" />
     </ItemGroup>
-
     <Target Name="RequireSPTPath" BeforeTargets="ResolveAssemblyReferences">
-        <Error Condition="'$(SPTPath)' == ''" Text="Run build.ps1 with the path to your SPT 4.1 installation." />
+        <Error Condition="'$(SPTPath)' == ''" Text="Run build.ps1 with the path to your SPT client installation." />
     </Target>
 </Project>

@@ -4,6 +4,12 @@ FrameSweep makes movement and aiming consistent across frame rates.
 
 Credit: Jbobyh on https://www.youtube.com/watch?v=RgwlELSofV4
 
+## Native patches
+
+FrameSweep 2.0.0 targets the Windows x64 SPT 5.0 BE client for EFT build **48982**.
+
+**It is only compatible with that exact version of the game.**
+
 ## Sprint turn limit
 
 EFT limits how far you can turn per mouse update while sprinting to  10° per update. With one update per frame, a fast swipe can turn twice as far in one second at 120 FPS as it can at 60 FPS.
