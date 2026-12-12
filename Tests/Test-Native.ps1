@@ -10,19 +10,26 @@ $mod = [Reflection.Assembly]::LoadFrom($ClientAssembly)
 $native = $mod.GetType('Liquidwarp.FrameSweep.Native48982', $true)
 $flags = [Reflection.BindingFlags]'Public, NonPublic, Instance, Static'
 $dll = Join-Path $SPTPath 'GameAssembly.dll'
-if ((Get-FileHash $dll).Hash -cne $native.GetField('Fingerprint', $flags).GetRawConstantValue()) {
-    throw 'Unsupported GameAssembly.dll'
-}
+$validate = $native.GetMethod('Validate', $flags)
 $file = [IO.File]::OpenRead($dll)
 $pe = [System.Reflection.PortableExecutable.PEReader]::new($file)
 try {
     $sites = $native.GetField('Sites', $flags).GetValue($null)
-    if ($sites.Count -ne 17) { throw 'Expected seventeen verified call and expression sites' }
+    if ($sites.Count -ne 17) { throw 'Unexpected number of native replacement sites' }
+    $validate.Invoke($null, @($pe))
     foreach ($site in $sites) {
-        $expected = [Convert]::FromHexString($site.Original)
-        $reader = $pe.GetSectionData($site.Rva).GetReader()
-        if ([Convert]::ToHexString($reader.ReadBytes($expected.Length)) -cne $site.Original) {
-            throw ('Unexpected instructions at RVA {0:X}' -f $site.Rva)
+        # Simulate a one-byte mismatch at each site without modifying the game file.
+        $expected = $site.GetType().GetField('Expected', $flags).GetValue($site)
+        $expected[-1] = $expected[-1] -bxor 1
+        try {
+            $validate.Invoke($null, @($pe))
+            throw ('Accepted changed instructions at RVA {0:X}' -f $site.Rva)
+        } catch {
+            $failure = $_.Exception.GetBaseException()
+            if ($failure -isnot [NotSupportedException] -or
+                !$failure.Message.Contains(('site at RVA {0:X} ' -f $site.Rva))) { throw }
+        } finally {
+            $expected[-1] = $expected[-1] -bxor 1
         }
         if ($expected[0] -in 0xE8,0xE9) {
             $stock = switch ($site.Rva) {
@@ -39,7 +46,7 @@ try {
                 $site.Resume -ne $site.Rva + 5 + $expected[4]) { throw 'Unexpected collidable Rotate continuation' }
         }
     }
-    'PASS  native fingerprint, 17 instruction sites and original call targets'
+    'PASS  native replacement sites, individual mismatch rejection and original call targets'
 } finally { $pe.Dispose(); $file.Dispose() }
 
 $timing = Get-Content -Raw -LiteralPath "$PSScriptRoot/NativeTiming.cs"

@@ -1,8 +1,8 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Reflection.PortableExecutable;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using Iced.Intel;
 using MonoMod.Core.Platforms;
 using static Iced.Intel.AssemblerRegisters;
@@ -13,7 +13,8 @@ namespace Liquidwarp.FrameSweep;
 // Every expected byte is validated before redirecting the first call.
 internal static unsafe class Native48982
 {
-    internal const string Fingerprint = "48FB50838455E6828717A892B6131664494723F293CF49642AB8F6467C0E88EC";
+    internal const int ClampRva = 0x8AA2B0, GainRva = 0x25B1030, SetRotationRva = 0x884F70,
+        ProcessSpringRva = 0x1E8CA50, CameraIsAimingRva = 0xEE5BF0, AddValueRva = 0x1DB2550;
     private const int Low = 0, High = 8, Stock = 16, Average = 24, Enabled = 32, ReferenceFps = 36;
     [Flags]
     internal enum Fix { SprintSpeed = 1, SprintTurning = 2, AdsTurning = 4, AdsOverswing = 8 }
@@ -112,7 +113,7 @@ internal static unsafe class Native48982
         a.mov(rax, (ulong)NativeApi.Export("RecordYaw"));
         a.jmp(rax);
         a.Label(ref stock);
-        a.jmp(image + 0x1DB2550);
+        a.jmp(image + AddValueRva);
     }
 
     private static Site Forward(int rva, string bytes, string export, bool call = true)
@@ -180,6 +181,40 @@ internal static unsafe class Native48982
         a.jmp(image + resume);
     }
 
+    // Check the loaded bytes, including any changes made by earlier plugins.
+    // The offline suite runs the same checks on a file-backed PEReader.
+    private static void Validate(PEReader image)
+    {
+        if (image.PEHeaders.CoffHeader.Machine != Machine.Amd64)
+            throw new NotSupportedException("FrameSweep requires a Windows x64 GameAssembly.dll.");
+
+        ReadOnlySpan<byte> RequireCode(int rva, int length = 1)
+        {
+            int index = image.PEHeaders.GetContainingSectionIndex(rva);
+            var block = image.GetSectionData(rva);
+            const SectionCharacteristics code = SectionCharacteristics.MemRead | SectionCharacteristics.MemExecute;
+            if (index < 0 || (image.PEHeaders.SectionHeaders[index].SectionCharacteristics & code) != code ||
+                block.Length < length ||
+                (image.IsLoadedImage && PlatformTriple.Current.System.GetSizeOfReadableMemory((nint)block.Pointer, length) < length))
+                throw new NotSupportedException($"FrameSweep requires readable executable code at RVA {rva:X}.");
+            return new ReadOnlySpan<byte>(block.Pointer, length);
+        }
+
+        foreach (var site in Sites)
+        {
+            if (!RequireCode(site.Rva, site.Expected.Length).SequenceEqual(site.Expected))
+                throw new NotSupportedException($"FrameSweep's replacement site at RVA {site.Rva:X} has changed.");
+            if (site.Resume != 0) RequireCode(site.Resume);
+        }
+        // The native companion also calls these addresses directly.
+        RequireCode(ClampRva);
+        RequireCode(GainRva);
+        RequireCode(SetRotationRva);
+        RequireCode(ProcessSpringRva);
+        RequireCode(CameraIsAimingRva);
+        RequireCode(AddValueRva);
+    }
+
     internal static void Install()
     {
         using var process = Process.GetCurrentProcess();
@@ -188,17 +223,13 @@ internal static unsafe class Native48982
             using (module)
             {
                 if (!string.Equals(module.ModuleName, "GameAssembly.dll", StringComparison.OrdinalIgnoreCase)) continue;
-                using var file = File.OpenRead(module.FileName);
-                if (Convert.ToHexString(SHA256.HashData(file)) != Fingerprint)
-                    throw new NotSupportedException("FrameSweep requires the SPT-installed GameAssembly.dll for EFT 48982 (SPT 5.0 BE c8ab681).");
+                using var image = new PEReader((byte*)module.BaseAddress, module.ModuleMemorySize, isLoadedImage: true);
+                Validate(image);
                 _image = module.BaseAddress;
                 break;
             }
         }
         if (_image == 0) throw new InvalidOperationException("GameAssembly.dll is not loaded.");
-        foreach (var site in Sites)
-            if (!BytesAt(site).SequenceEqual(site.Expected))
-                throw new InvalidOperationException($"FrameSweep's EFT 48982 site at RVA {site.Rva:X} has changed.");
 
         fixed (Inputs* inputs = Storage)
             NativeApi.Load(_image, NativeLibrary.GetExport(_image, "il2cpp_class_is_assignable_from"), inputs);

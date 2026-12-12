@@ -1,6 +1,8 @@
 # SPT 5.0 native patches
 
-FrameSweep 2.0.0 targets SPT 5.0 BE `c8ab681` (EFT 48982) on Windows x64. The BepInEx IL2CPP plugin verifies the SPT-installed binary's SHA-256 and all 17 instruction sites before installing the replacements in memory. A failed installation restores the sites already changed. [Native sites](../Native/Native48982.cs) · [C++ implementations](../Native/FrameSweep.cpp)
+FrameSweep 2.0.0 targets SPT 5.0 BE (EFT 48982) on Windows x64. Before installing any replacements, the plugin compares the instructions at each expected relative virtual address (RVA) in the loaded `GameAssembly.dll`. A mismatch stops installation and reports the RVA. Unrelated changes elsewhere in the DLL are allowed. A failed installation restores the sites already changed. [Native sites](../Native/Native48982.cs) · [C++ implementations](../Native/FrameSweep.cpp)
+
+The loader checks that the fixed addresses it calls are in readable, executable sections. Matching sites alone cannot verify the calling conventions, register usage or IL2CPP field layouts that the native code relies on. Recheck those assumptions when porting to a new EFT build.
 
 | Feature | Patched code | Behavior |
 | --- | --- | --- |

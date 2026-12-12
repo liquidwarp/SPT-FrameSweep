@@ -40,7 +40,7 @@ public sealed class Plugin : BasePlugin
         {
             Native48982.Install();
             Native48982.Enable();
-            Log.LogInfo("Applied FrameSweep native replacements for EFT 48982.");
+            Log.LogInfo("Applied FrameSweep native replacements.");
         }
         catch
         {

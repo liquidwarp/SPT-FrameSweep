@@ -8,7 +8,7 @@ In both builds, the same four player-visible effects trace to three calculations
 
 **`0.16.9.5-40743`** — The original and SPT-installed managed assemblies contain all four mechanisms. The 4.1 patch notes below refer to the installed `Assembly-CSharp.dll`, SHA-256 `EE25CEE1259777B38ED8B3E7841FDC2DB3C98540B1469FA539B1FF183476E436`. Tuning values were checked in the matching 4.1 Fika installation. [Snapshot fingerprints][oldSnapshot] · [Original turn clamp][oldOriginalClamp] · [Original sprint calculation][oldOriginalSprint] · [Original ADS camera][oldOriginalCamera]
 
-**`1.3.5.1-48982`** — The December 11 snapshot provides method and field names. All 17 patch sites and the original call targets match the installed `GameAssembly.dll`, SHA-256 `48FB50838455E6828717A892B6131664494723F293CF49642AB8F6467C0E88EC`. Some recovered C# expressions lose vector components or substitute the wrong variable. [Snapshot and recovery notes][snapshot]
+**`1.3.5.1-48982`** — The December 11 snapshot provides method and field names. All patch sites and the original call targets match the installed `GameAssembly.dll`, SHA-256 `48FB50838455E6828717A892B6131664494723F293CF49642AB8F6467C0E88EC`. Some recovered C# expressions lose vector components or substitute the wrong variable. [Snapshot and recovery notes][snapshot]
 
 The `spt-4.1` branch implements all four fixes with Mono transpilers. The `spt-5.0` branch contains the build-specific native port. The default reference is stock 60 FPS. F12 exposes **Reference FPS** from 30 to 144. [5.0 patch inventory](PATCHES.md)
 
