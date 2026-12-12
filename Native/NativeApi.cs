@@ -35,7 +35,7 @@ internal static unsafe class NativeApi
         return address != 0 ? address : throw new MissingMethodException(name);
     }
 
-    internal static void Load(nint image, nint assignable, Native48982.Inputs* inputs)
+    internal static void Load(nint image, NativeMethods methods, Native48982.Inputs* inputs)
     {
         string folder = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
         nint library = NativeLibrary.Load(Path.Combine(folder, "FrameSweep.Native.dll"));
@@ -46,21 +46,21 @@ internal static unsafe class NativeApi
         }
         var bindings = new Bindings
         {
-            Clamp = image + Native48982.ClampRva,
-            Gain = image + Native48982.GainRva,
-            SetRotation = image + Native48982.SetRotationRva,
-            ProcessSpring = image + Native48982.ProcessSpringRva,
-            Assignable = assignable,
+            Clamp = image + methods.Clamp,
+            Gain = image + methods.Gain,
+            SetRotation = image + methods.SetRotation,
+            ProcessSpring = image + methods.ProcessSpring,
+            Assignable = NativeLibrary.GetExport(image, "il2cpp_class_is_assignable_from"),
             SprintClass = Il2CppClassPointerStore<SprintPlayerState>.NativeClassPtr,
             TransitionClass = Il2CppClassPointerStore<SprintToIdleTransitionState>.NativeClassPtr,
             FirearmClass = Il2CppClassPointerStore<Player.FirearmController>.NativeClassPtr,
             GetStaticField = NativeLibrary.GetExport(image, "il2cpp_field_static_get_value"),
             WorldField = IL2CPP.GetIl2CppField(Il2CppClassPointerStore<Singleton<GameWorld>>.NativeClassPtr, "_instance"),
-            CameraIsAiming = image + Native48982.CameraIsAimingRva,
+            CameraIsAiming = image + methods.CameraIsAiming,
             FirstPerson = Il2CppClassPointerStore<FirstPersonStrategy>.NativeClassPtr,
             Mounting = Il2CppClassPointerStore<MountingStrategy>.NativeClassPtr,
             Stationary = Il2CppClassPointerStore<StationaryStrategy>.NativeClassPtr,
-            AddValue = image + Native48982.AddValueRva,
+            AddValue = image + methods.AddValue,
             FrameCount = Clock("frameCount"),
             DeltaTime = Clock("deltaTime"),
             FixedTime = Clock("fixedTimeAsDouble"),
@@ -68,9 +68,7 @@ internal static unsafe class NativeApi
             Inputs = inputs,
             BindHistory = &BindHistory
         };
-        if (bindings.WorldField == 0 ||
-            IL2CPP.il2cpp_field_get_offset(IL2CPP.GetIl2CppField(Il2CppClassPointerStore<UnityEngine.Object>.NativeClassPtr, "m_CachedPtr")) != 0x10)
-            throw new InvalidOperationException("Unexpected IL2CPP world or Unity object layout.");
+        if (bindings.WorldField == 0) throw new MissingFieldException("Singleton<GameWorld>._instance");
         ((delegate* unmanaged<Bindings*, void>)initialize)(&bindings);
         _library = library;
     }

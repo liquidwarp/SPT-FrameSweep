@@ -8,7 +8,7 @@ Credit: Jbobyh on https://www.youtube.com/watch?v=RgwlELSofV4
 
 FrameSweep 2.0.0 targets SPT 5.0 BE on Windows x64 and was tested on EFT build **48982**.
 
-Updates that leave the patch sites unchanged can work without a new FrameSweep release. If any expected instructions change or move, FrameSweep logs the affected address and leaves all fixes disabled.
+FrameSweep locates the game methods at startup, so updates can move them without requiring a new release. It checks the instructions inside each method, the functions they call, and the field offsets and virtual slots it uses. If a check fails, FrameSweep logs the mismatch and leaves all fixes disabled.
 
 ## Sprint turn limit
 

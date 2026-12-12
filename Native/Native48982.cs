@@ -13,8 +13,6 @@ namespace Liquidwarp.FrameSweep;
 // Every expected byte is validated before redirecting the first call.
 internal static unsafe class Native48982
 {
-    internal const int ClampRva = 0x8AA2B0, GainRva = 0x25B1030, SetRotationRva = 0x884F70,
-        ProcessSpringRva = 0x1E8CA50, CameraIsAimingRva = 0xEE5BF0, AddValueRva = 0x1DB2550;
     private const int Low = 0, High = 8, Stock = 16, Average = 24, Enabled = 32, ReferenceFps = 36;
     [Flags]
     internal enum Fix { SprintSpeed = 1, SprintTurning = 2, AdsTurning = 4, AdsOverswing = 8 }
@@ -40,34 +38,50 @@ internal static unsafe class Native48982
     [DllImport("kernel32.dll")]
     private static extern void GetCurrentThreadStackLimits(out nuint low, out nuint high);
 
-    private sealed record Site(int Rva, string Original, Action<Assembler, ulong> Emit, bool Call = false, int Resume = 0)
+    private sealed record Site(int Method, int Offset, Action<Assembler, ulong> Emit, bool Call, int ResumeDelta = 0)
     {
-        internal readonly byte[] Expected = Convert.FromHexString(Original);
+        public int Rva => checked(Method + Offset);
+        internal readonly byte[] Expected;
         internal IAllocatedMemory Fragment;
         internal byte[] Jump;
         internal bool Installed;
+
+        internal Site(int method, int offset, string bytes, Action<Assembler, ulong> emit, bool call = false, int resumeDelta = 0)
+            : this(method, offset, emit, call, resumeDelta) => Expected = Convert.FromHexString(bytes);
+
+        // A direct call or tail jump can move independently of its destination.
+        // Reconstruct its exact original bytes for both validation and rollback.
+        internal Site(int method, int offset, int target, Action<Assembler, ulong> emit, bool call = true)
+            : this(method, offset, emit, call)
+        {
+            Expected = new byte[5];
+            Expected[0] = call ? (byte)0xE8 : (byte)0xE9;
+            BitConverter.TryWriteBytes(Expected.AsSpan(1), checked(target - Rva - 5));
+        }
     }
 
-    private static readonly Site[] Sites =
+    private static Site[] CreateSites(NativeMethods m) =>
     [
-        new(0x886D0E, "F2440F104A30", SprintAverage),
-        new(0x885162, "E8E9D35201", RecordYaw, Call: true),
-        Forward(0xB89607, "498B81C80500004D8B89D0050000FFD0", "MouseRotate"),
-        Forward(0x8AA1CB, "E8E0000000", "Clamp"),
-        new(0x8ABFAB, "4584C07547F30F104C2444", (a, _) => ClampCollidable(a, 0x40, r8b, ProneRefund), Call: true, Resume: 0x8ABFF7),
-        new(0xECD531, "4084FF7546F30F104D9B", (a, _) => ClampCollidable(a, 0x30, dil, MountedRefund), Call: true, Resume: 0xECD57C),
-        Forward(0x8ACE4B, "E860D4FFFF", "Clamp"),
-        Forward(0x8AA2A3, "E9C8ACFDFF", "SetRelative", call: false),
-        Forward(0x8ACEBB, "E9B080FDFF", "SetRelative", call: false),
-        new(0x8AC18C, "E8DF8DFDFF", (a, _) => SetCollidableRelative(a, ProneRefund, xmm6), Call: true),
-        new(0xECD869, "E802779BFF", (a, _) => SetCollidableRelative(a, MountedRefund, xmm8), Call: true),
-        new(0x1E96C3C, "E80F5EFFFF", SpringTick, Call: true),
-        new(0x1E9B7A6, "E8A512FFFF", SpringTick, Call: true),
-        new(0x1E99A05, "E84630FFFF", SpringTick, Call: true),
-        Forward(0xEE5CF2, "498B80A80100004D8B80B0010000FFD0", "RestartSwayBlend"),
-        new(0xEFAB90, "410F2FF87679", (a, image) => CameraImpulse(a, image, rbx, xmm7, xmm8, 0xEFAB96, 0xEFAC0F)),
-        new(0xEF809B, "450F2FC37679", (a, image) => CameraImpulse(a, image, rdi, xmm8, xmm11, 0xEF80A1, 0xEF811A))
+        new(m.SprintAcceleration, 0xEE, "F2440F104A30", SprintAverage),
+        new(m.SetRotation, 0x1F2, m.AddValue, (a, _) => RecordYaw(a, (ulong)(_image + m.AddValue))),
+        new(m.TranslateAxes, 0x157, "498B81C80500004D8B89D0050000FFD0", Forward("MouseRotate"), call: true),
+        new(m.Rotate, 0x4B, m.Clamp, Forward("Clamp")),
+        new(m.Prone, 0x2B, "4584C07547F30F104C2444", (a, _) => ClampCollidable(a, 0x40, r8b, ProneRefund), call: true, resumeDelta: 0x4C),
+        new(m.Mounted, 0x1B1, "4084FF7546F30F104D9B", (a, _) => ClampCollidable(a, 0x30, dil, MountedRefund), call: true, resumeDelta: 0x4B),
+        new(m.Roll, 0x4B, m.Clamp, Forward("Clamp")),
+        new(m.Rotate, 0x123, m.SetRotation, Forward("SetRelative"), call: false),
+        new(m.Roll, 0xBB, m.SetRotation, Forward("SetRelative"), call: false),
+        new(m.Prone, 0x20C, m.SetRotation, (a, _) => SetCollidableRelative(a, ProneRefund, xmm6)),
+        new(m.Mounted, 0x4E9, m.SetRotation, (a, _) => SetCollidableRelative(a, MountedRefund, xmm8)),
+        new(m.FirstPerson, 0x33C, m.ProcessSpring, SpringTick),
+        new(m.Mounting, 0x296, m.ProcessSpring, SpringTick),
+        new(m.Stationary, 0x255, m.ProcessSpring, SpringTick),
+        new(m.SetAiming, 0xA2, "498B80A80100004D8B80B0010000FFD0", Forward("RestartSwayBlend"), call: true),
+        new(m.LerpCamera, 0x350, "410F2FF87679", (a, site) => CameraImpulse(a, site, rbx, xmm7, xmm8)),
+        new(m.MountedCamera, 0xD9B, "450F2FC37679", (a, site) => CameraImpulse(a, site, rdi, xmm8, xmm11))
     ];
+
+    private static Site[] Sites = [];
     private static nint _image;
 
     // R11 is dead across these sites. Reject other threads before reading game-thread state.
@@ -83,20 +97,20 @@ internal static unsafe class Native48982
         a.jne(other);
     }
 
-    private static void SprintAverage(Assembler a, ulong image)
+    private static void SprintAverage(Assembler a, ulong site)
     {
         var stock = a.CreateLabel();
         MatchOwner(a, rdx, Stock, stock);
         a.test(__dword_ptr[r11 + Enabled], (int)Fix.SprintSpeed);
         a.je(stock);
         a.movsd(xmm9, __qword_ptr[r11 + Average]);
-        a.jmp(image + 0x886D14);
+        a.jmp(site + 6);
         a.Label(ref stock);
         a.movsd(xmm9, __qword_ptr[rdx + 0x30]);
-        a.jmp(image + 0x886D14);
+        a.jmp(site + 6);
     }
 
-    private static void RecordYaw(Assembler a, ulong image)
+    private static void RecordYaw(Assembler a, ulong addValue)
     {
         // Stock passes the MovingAverage in RCX and the accepted delta in XMM1.
         // RBX is the context. XMM6 holds the original request, including unwrapped yaw.
@@ -113,17 +127,14 @@ internal static unsafe class Native48982
         a.mov(rax, (ulong)NativeApi.Export("RecordYaw"));
         a.jmp(rax);
         a.Label(ref stock);
-        a.jmp(image + AddValueRva);
+        a.jmp(addValue);
     }
 
-    private static Site Forward(int rva, string bytes, string export, bool call = true)
+    private static Action<Assembler, ulong> Forward(string export) => (a, _) =>
     {
-        return new(rva, bytes, (a, _) =>
-        {
-            a.mov(r11, (ulong)NativeApi.Export(export));
-            a.jmp(r11);
-        }, call);
-    }
+        a.mov(r11, (ulong)NativeApi.Export(export));
+        a.jmp(r11);
+    };
 
     private static void ClampCollidable(Assembler a, int delta, AssemblerRegister8 ignore, int refund)
     {
@@ -145,7 +156,7 @@ internal static unsafe class Native48982
         a.jmp(r11);
     }
 
-    private static void SpringTick(Assembler a, ulong image)
+    private static void SpringTick(Assembler a, ulong _)
     {
         // All three strategy loops keep pwa in RBX, the count in ESI and the
         // zero-based index in EDI. RCX and XMM1 already hold the spring and dt.
@@ -156,10 +167,11 @@ internal static unsafe class Native48982
         a.jmp(r11);
     }
 
-    private static void CameraImpulse(Assembler a, ulong image, AssemblerRegister64 animation,
-        AssemblerRegisterXMM blend, AssemblerRegisterXMM zero, uint resume, uint skip)
+    private static void CameraImpulse(Assembler a, ulong site, AssemblerRegister64 animation,
+        AssemblerRegisterXMM blend, AssemblerRegisterXMM zero)
     {
         var stock = a.CreateLabel();
+        ulong resume = site + 6, skip = resume + 0x79;
         // The stock blend and zero are in nonvolatile XMM registers on both paths.
         a.mov(rdx, __qword_ptr[animation + 0x40]);
         a.test(rdx, rdx);
@@ -174,16 +186,16 @@ internal static unsafe class Native48982
         a.call(rax);
         a.test(al, al);
         a.je(stock);
-        a.jmp(image + skip);
+        a.jmp(skip);
         a.Label(ref stock);
         a.comiss(blend, zero);
-        a.jbe(image + skip);
-        a.jmp(image + resume);
+        a.jbe(skip);
+        a.jmp(resume);
     }
 
     // Check the loaded bytes, including any changes made by earlier plugins.
     // The offline suite runs the same checks on a file-backed PEReader.
-    private static void Validate(PEReader image)
+    private static void Validate(PEReader image, NativeMethods methods, Site[] sites)
     {
         if (image.PEHeaders.CoffHeader.Machine != Machine.Amd64)
             throw new NotSupportedException("FrameSweep requires a Windows x64 GameAssembly.dll.");
@@ -200,23 +212,31 @@ internal static unsafe class Native48982
             return new ReadOnlySpan<byte>(block.Pointer, length);
         }
 
-        foreach (var site in Sites)
+        for (int i = 0; i < sites.Length; ++i)
         {
+            var site = sites[i];
+            RequireCode(site.Method);
             if (!RequireCode(site.Rva, site.Expected.Length).SequenceEqual(site.Expected))
                 throw new NotSupportedException($"FrameSweep's replacement site at RVA {site.Rva:X} has changed.");
-            if (site.Resume != 0) RequireCode(site.Resume);
+            if (site.ResumeDelta != 0) RequireCode(checked(site.Rva + site.ResumeDelta));
+            for (int j = 0; j < i; ++j)
+            {
+                var other = sites[j];
+                if (site.Rva < other.Rva + other.Expected.Length && other.Rva < site.Rva + site.Expected.Length)
+                    throw new NotSupportedException($"Overlapping FrameSweep sites at RVA {site.Rva:X} and {other.Rva:X}.");
+            }
         }
-        // The native companion also calls these addresses directly.
-        RequireCode(ClampRva);
-        RequireCode(GainRva);
-        RequireCode(SetRotationRva);
-        RequireCode(ProcessSpringRva);
-        RequireCode(CameraIsAimingRva);
-        RequireCode(AddValueRva);
+        RequireCode(methods.Clamp);
+        RequireCode(methods.Gain);
+        RequireCode(methods.SetRotation);
+        RequireCode(methods.ProcessSpring);
+        RequireCode(methods.CameraIsAiming);
+        RequireCode(methods.AddValue);
     }
 
     internal static void Install()
     {
+        NativeMethods methods = null;
         using var process = Process.GetCurrentProcess();
         foreach (ProcessModule module in process.Modules)
         {
@@ -224,15 +244,17 @@ internal static unsafe class Native48982
             {
                 if (!string.Equals(module.ModuleName, "GameAssembly.dll", StringComparison.OrdinalIgnoreCase)) continue;
                 using var image = new PEReader((byte*)module.BaseAddress, module.ModuleMemorySize, isLoadedImage: true);
-                Validate(image);
+                methods = NativeMethods.Resolve(module.BaseAddress);
+                Sites = CreateSites(methods);
+                Validate(image, methods, Sites);
                 _image = module.BaseAddress;
                 break;
             }
         }
-        if (_image == 0) throw new InvalidOperationException("GameAssembly.dll is not loaded.");
+        if (methods == null) throw new InvalidOperationException("GameAssembly.dll is not loaded.");
 
         fixed (Inputs* inputs = Storage)
-            NativeApi.Load(_image, NativeLibrary.GetExport(_image, "il2cpp_class_is_assignable_from"), inputs);
+            NativeApi.Load(_image, methods, inputs);
         var system = PlatformTriple.Current.System;
         foreach (var site in Sites)
         {
@@ -242,7 +264,7 @@ internal static unsafe class Native48982
             if (!system.MemoryAllocator.TryAllocateInRange(request, out site.Fragment))
                 throw new InvalidOperationException($"Could not allocate FrameSweep's fragment for {site.Rva:X}.");
             var assembler = new Assembler(64);
-            site.Emit(assembler, (ulong)_image);
+            site.Emit(assembler, (ulong)address);
             using var code = new MemoryStream();
             assembler.Assemble(new StreamCodeWriter(code), (ulong)site.Fragment.BaseAddress);
             if (code.Length > site.Fragment.Size) throw new InvalidOperationException("Native fragment exceeds its allocation.");
@@ -251,10 +273,10 @@ internal static unsafe class Native48982
             Array.Fill(site.Jump, (byte)0x90);
             site.Jump[0] = site.Call ? (byte)0xE8 : (byte)0xE9;
             BitConverter.TryWriteBytes(site.Jump.AsSpan(1), checked((int)(site.Fragment.BaseAddress - address - 5)));
-            if (site.Resume != 0)
+            if (site.ResumeDelta != 0)
             {
                 site.Jump[5] = 0xE9;
-                BitConverter.TryWriteBytes(site.Jump.AsSpan(6), site.Resume - site.Rva - 10);
+                BitConverter.TryWriteBytes(site.Jump.AsSpan(6), site.ResumeDelta - 10);
             }
         }
         foreach (var site in Sites)

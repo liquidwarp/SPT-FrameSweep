@@ -2,6 +2,7 @@
 param(
     [string]$SPTPath = 'D:\SPT\5.0 BE 48982-c8ab681-20261211',
     [switch]$PrepareOnly,
+    [switch]$LiveOnly,
     [string]$GameplayBaselineDirectory,
     [string]$VersionMismatchDirectory
 )
@@ -10,7 +11,8 @@ $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot
 $source = (Resolve-Path -LiteralPath $SPTPath).Path
 $dll = "$project\bin\Release\net10.0\Liquidwarp-FrameSweep.dll"
-& "$project\build.ps1" -SPTPath $source -Test
+# A relocated client can only supply its method addresses inside Unity.
+& "$project\build.ps1" -SPTPath $source -Test:(-not $LiveOnly)
 
 # Fingerprint the selected path and every input, including filenames so removals and
 # renames select a fresh client. Profiles, game logs and unrelated plugins are excluded.

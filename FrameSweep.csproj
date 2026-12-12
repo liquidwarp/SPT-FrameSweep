@@ -10,6 +10,7 @@
     <ItemGroup>
         <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.Core.dll" Private="false" />
         <Reference Include="$(SPTPath)\BepInEx\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
+        <Reference Include="$(SPTPath)\BepInEx\core\Il2CppInterop.Common.dll" Private="false" />
         <Reference Include="$(SPTPath)\BepInEx\core\Il2CppInterop.Runtime.dll" Private="false" />
         <Reference Include="$(SPTPath)\BepInEx\core\MonoMod.Core.dll" Private="false" />
         <Reference Include="$(SPTPath)\BepInEx\core\Iced.dll" Private="false" />

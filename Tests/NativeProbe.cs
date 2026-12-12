@@ -46,6 +46,11 @@ public sealed class NativeProbe : BasePlugin
                 File.AppendAllText(report, "PASS all patch sites contain their original instructions\nCOMPLETE\n");
                 return;
             }
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-framesweep-baseline") < 0)
+            {
+                CheckLayoutGuards();
+                File.AppendAllText(report, "PASS rejected incorrect field and virtual slot offsets\n");
+            }
             foreach (var setting in new[] { "SprintTurning", "AdsTurning", "SprintSpeed", "AdsOverswing" }) Set(setting, true);
             AppEnvironment.Config = new ApplicationConfig();
             // Player's field initializers read EFTHardSettings before AddComponent returns.
@@ -73,10 +78,25 @@ public sealed class NativeProbe : BasePlugin
         catch (Exception error) { File.AppendAllText(report, "FAIL " + error + "\n"); }
     }
 
+    private static void CheckLayoutGuards()
+    {
+        var resolver = typeof(Plugin).Assembly.GetType("Liquidwarp.FrameSweep.NativeMethods", true);
+        void Reject(string check, params object[] args)
+        {
+            var method = AccessTools.Method(resolver, check).MakeGenericMethod(typeof(Player));
+            try { method.Invoke(null, args); }
+            catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException is NotSupportedException) { return; }
+            throw new InvalidOperationException($"{check} accepted a shifted offset.");
+        }
+        Reject("Field", "<MovementContext>k__BackingField", 0x68);
+        Reject("Slot", 0x5D8, "Rotate", typeof(void), new[] { typeof(Vector2), typeof(bool) });
+    }
+
     private static void CheckOriginalSites()
     {
         var adapters = typeof(Plugin).Assembly.GetType("Liquidwarp.FrameSweep.Native48982", true);
         var sites = (Array)AccessTools.Field(adapters, "Sites").GetValue(null);
+        if (sites.Length == 0) throw new InvalidOperationException("No native sites were resolved.");
         using var process = Process.GetCurrentProcess();
         foreach (ProcessModule module in process.Modules)
         {
