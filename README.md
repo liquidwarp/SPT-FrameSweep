@@ -6,7 +6,7 @@ Credit: Jbobyh on https://www.youtube.com/watch?v=RgwlELSofV4
 
 ## Native patches
 
-FrameSweep 2.0.0 targets the Windows x64 SPT 5.0 BE client for EFT build **48982**.
+FrameSweep 2.0.0 targets the Windows x64 SPT 5.0 BE `c8ab681` client for EFT build **48982**.
 
 **It is only compatible with that exact version of the game.**
 

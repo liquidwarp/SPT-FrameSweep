@@ -1,6 +1,6 @@
 #Requires -Version 7.6
 param(
-    [string]$SPTPath = 'D:\SPT\5.0 BE 48982-0208cf7-20261203',
+    [string]$SPTPath = 'D:\SPT\5.0 BE 48982-c8ab681-20261211',
     [switch]$PrepareOnly,
     [string]$GameplayBaselineDirectory,
     [string]$VersionMismatchDirectory
@@ -101,6 +101,8 @@ function Invoke-Probe {
 
 function Invoke-ProbeClient([switch]$ExpectVersionMismatch, [switch]$Baseline) {
     $report = "$copy\probe.txt"
+    $loaderLog = "$copy\BepInEx\LogOutput.log"
+    [IO.File]::WriteAllText($loaderLog, '')
     [IO.File]::WriteAllText($report, '')
     [IO.File]::WriteAllText("$copy\unity.log", '')
     $arguments = @('-batchmode','-nographics','-framesweep-probe','-logFile','unity.log')
@@ -115,15 +117,19 @@ function Invoke-ProbeClient([switch]$ExpectVersionMismatch, [switch]$Baseline) {
             if ($result -match 'COMPLETE|FAIL' -or $client.HasExited) { break }
         } while ([datetime]::UtcNow -lt $deadline)
         $result
-        $interopError = Select-String -LiteralPath "$copy\BepInEx\LogOutput.log" -SimpleMatch 'During invoking native->managed trampoline' -Quiet -ErrorAction SilentlyContinue
+        $failureMarkers = 'Native crash', 'Unhandled exception, the process is ending', 'During invoking native->managed trampoline'
+        $runtimeErrors = Select-String -LiteralPath $loaderLog -Pattern $failureMarkers -SimpleMatch -Raw
         $unityLog = Get-Content -Raw -LiteralPath "$copy\unity.log"
         $playerError = $unityLog -match '(?m)^\s*(?:at\s+)?EFT\.Player\.\.ctor\s*\('
-        if ($playerError) { throw 'Unity reported a player fixture constructor exception. See unity.log.' }
-        if ($result -notmatch 'COMPLETE' -or $result -match 'FAIL' -or $interopError) {
-            Get-Content -LiteralPath "$copy\BepInEx\LogOutput.log","$copy\unity.log" -Tail 18 -ErrorAction SilentlyContinue
+        if ($runtimeErrors -or $result -notmatch 'COMPLETE' -or $result -match 'FAIL') {
+            Get-Content -LiteralPath $loaderLog,"$copy\unity.log" -Tail 18 -ErrorAction SilentlyContinue
+            if ($runtimeErrors) {
+                throw "BepInEx reported a runtime failure in $loaderLog`n$($runtimeErrors -join [Environment]::NewLine)"
+            }
             throw "The native client probe did not complete (client exit code $($client.ExitCode))."
         }
-        if ($ExpectVersionMismatch -and !(Select-String -LiteralPath "$copy\BepInEx\LogOutput.log" -Pattern 'FrameSweep DLL version mismatch|EntryPointNotFoundException: Unable to find an entry point named ''Initialize'' in DLL' -Quiet)) {
+        if ($playerError) { throw 'Unity reported a player fixture constructor exception. See unity.log.' }
+        if ($ExpectVersionMismatch -and !(Select-String -LiteralPath $loaderLog -Pattern 'FrameSweep DLL version mismatch|EntryPointNotFoundException: Unable to find an entry point named ''Initialize'' in DLL' -Quiet)) {
             throw 'Missing FrameSweep DLL version mismatch diagnostic'
         }
     } finally {

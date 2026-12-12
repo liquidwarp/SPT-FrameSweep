@@ -13,7 +13,7 @@ namespace Liquidwarp.FrameSweep;
 // Every expected byte is validated before redirecting the first call.
 internal static unsafe class Native48982
 {
-    internal const string Fingerprint = "7A3D51B010301B32A6B92879D86EF1E79B799D41DDAAD92EACE72A11DB7015A3";
+    internal const string Fingerprint = "48FB50838455E6828717A892B6131664494723F293CF49642AB8F6467C0E88EC";
     private const int Low = 0, High = 8, Stock = 16, Average = 24, Enabled = 32, ReferenceFps = 36;
     [Flags]
     internal enum Fix { SprintSpeed = 1, SprintTurning = 2, AdsTurning = 4, AdsOverswing = 8 }
@@ -190,7 +190,7 @@ internal static unsafe class Native48982
                 if (!string.Equals(module.ModuleName, "GameAssembly.dll", StringComparison.OrdinalIgnoreCase)) continue;
                 using var file = File.OpenRead(module.FileName);
                 if (Convert.ToHexString(SHA256.HashData(file)) != Fingerprint)
-                    throw new NotSupportedException("FrameSweep requires the SPT-installed GameAssembly.dll for EFT 48982.");
+                    throw new NotSupportedException("FrameSweep requires the SPT-installed GameAssembly.dll for EFT 48982 (SPT 5.0 BE c8ab681).");
                 _image = module.BaseAddress;
                 break;
             }

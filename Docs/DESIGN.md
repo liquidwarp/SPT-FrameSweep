@@ -2,13 +2,13 @@
 
 Jbobyh https://www.youtube.com/watch?v=RgwlELSofV4
 
-**FrameSweep design · EFT `0.16.9.5-40743` (SPT 4.1) and `1.3.5.1-48982` (SPT 5.0 BE `0208cf7`) · December 6, 2026**
+**FrameSweep design · EFT `0.16.9.5-40743` (SPT 4.1) and `1.3.5.1-48982` (SPT 5.0 BE `c8ab681`) · December 12, 2026**
 
 In both builds, the same four player-visible effects trace to three calculations. Sprint and ADS turning share an angular cap per input update. Sprint speed uses a moving average of yaw changes measured in degrees per sample. When a weapon enters ADS, a camera update can add velocity to the sway spring once per call. Each calculation gives the update count a gameplay meaning.
 
 **`0.16.9.5-40743`** — The original and SPT-installed managed assemblies contain all four mechanisms. The 4.1 patch notes below refer to the installed `Assembly-CSharp.dll`, SHA-256 `EE25CEE1259777B38ED8B3E7841FDC2DB3C98540B1469FA539B1FF183476E436`. Tuning values were checked in the matching 4.1 Fika installation. [Snapshot fingerprints][oldSnapshot] · [Original turn clamp][oldOriginalClamp] · [Original sprint calculation][oldOriginalSprint] · [Original ADS camera][oldOriginalCamera]
 
-**`1.3.5.1-48982`** — The December 3 snapshot provides method and field names. The critical arithmetic was checked in the installed `GameAssembly.dll`, SHA-256 `7A3D51B010301B32A6B92879D86EF1E79B799D41DDAAD92EACE72A11DB7015A3`. Some recovered C# expressions lose vector components or substitute the wrong variable. [Snapshot and recovery notes][snapshot]
+**`1.3.5.1-48982`** — The December 11 snapshot provides method and field names. All 17 patch sites and the original call targets match the installed `GameAssembly.dll`, SHA-256 `48FB50838455E6828717A892B6131664494723F293CF49642AB8F6467C0E88EC`. Some recovered C# expressions lose vector components or substitute the wrong variable. [Snapshot and recovery notes][snapshot]
 
 The `spt-4.1` branch implements all four fixes with Mono transpilers. The `spt-5.0` branch contains the build-specific native port. The default reference is stock 60 FPS. F12 exposes **Reference FPS** from 30 to 144. [5.0 patch inventory](PATCHES.md)
 
@@ -74,36 +74,36 @@ Replay the same **timestamped** mouse displacement at 30, 60, and 120 FPS and wi
 
 Record numerical tolerances alongside the raid measurements, particularly for peak sight angle and settling time during rapid ADS release and re-entry.
 
-[interopInput]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Interop-Assembly-CSharp/EFT/MoveInputTranslator.cs:154>
-[interopEffectors]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Interop-Assembly-CSharp/EFT/Animations/ProceduralWeaponAnimation.cs:7938>
-[interopClamp]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Interop-Assembly-CSharp/EFT/MovementState.cs:730>
-[snapshot]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/README.md>
-[input]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/MoveInputTranslator.cs:57>
-[delivery]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/InputSystem/InputManager.cs:174>
-[clamp]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/MovementState.cs:415>
-[mult]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/Player.cs:53211>
-[scope]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/Player.cs:23267>
-[sprint]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/SprintPlayerState.cs:43>
-[overweight]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/MovementContext.cs:11441>
-[stateData]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/AnimationEventSystem/FastAnimationPlayerStateContainerBehaviour.cs:194>
-[bundle1]: <D:/SPT/5.0 BE 48982-0208cf7-20261203/EscapeFromTarkov_Data/StreamingAssets/Windows/assets/content/characters/controllers/player_anim_controller.animatorcontrollerdata.bundle>
-[bundle2]: <D:/SPT/5.0 BE 48982-0208cf7-20261203/EscapeFromTarkov_Data/StreamingAssets/Windows/assets/content/characters/controllers/animationcontrollers/playeranimcontroller.animatorcontrollerdata.bundle>
-[prone]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/PronePlayerState.cs:175>
-[mount]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/WeaponMountingStates/IdleWeaponMountingState.cs:623>
-[yaw]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/MovementContext.cs:2620>
-[average]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/MovingAverage.cs:63>
-[accel]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/MovementContext.cs:7829>
-[floor]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/MovementContext.cs:5912>
-[span]: <D:/SPT/5.0 BE 48982-0208cf7-20261203/SPT_Runtime/SPT_Data/database/globals.json:11424>
-[curve]: <D:/SPT/5.0 BE 48982-0208cf7-20261203/SPT_Runtime/SPT_Data/database/globals.json:11542>
-[ads]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/Animations/ProceduralWeaponAnimation.cs:1471>
-[weight]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/Animations/ProceduralWeaponAnimation.cs:2941>
-[cam]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/Animations/ProceduralWeaponAnimation.cs:5706>
-[mounted]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/Animations/ProceduralWeaponAnimation.cs:5479>
-[fixed]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/FirstPersonStrategy.cs:54>
-[route]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/MountingStrategy.cs:81>
-[clock]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/Player.cs:64365>
-[blender]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-0208cf7-20261203/Recovered-Assembly-CSharp/EFT/Player.cs:3824>
+[interopInput]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Interop-Assembly-CSharp/EFT/MoveInputTranslator.cs:154>
+[interopEffectors]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Interop-Assembly-CSharp/EFT/Animations/ProceduralWeaponAnimation.cs:7938>
+[interopClamp]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Interop-Assembly-CSharp/EFT/MovementState.cs:730>
+[snapshot]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/README.md>
+[input]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/MoveInputTranslator.cs:72>
+[delivery]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/InputSystem/InputManager.cs:3771>
+[clamp]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/MovementState.cs:761>
+[mult]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/Player.cs:110524>
+[scope]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/Player.cs:47961>
+[sprint]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/SprintPlayerState.cs:62>
+[overweight]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/MovementContext.cs:26261>
+[stateData]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/AnimationEventSystem/FastAnimationPlayerStateContainerBehaviour.cs:234>
+[bundle1]: <D:/SPT/5.0 BE 48982-c8ab681-20261211/EscapeFromTarkov_Data/StreamingAssets/Windows/assets/content/characters/controllers/player_anim_controller.animatorcontrollerdata.bundle>
+[bundle2]: <D:/SPT/5.0 BE 48982-c8ab681-20261211/EscapeFromTarkov_Data/StreamingAssets/Windows/assets/content/characters/controllers/animationcontrollers/playeranimcontroller.animatorcontrollerdata.bundle>
+[prone]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/PronePlayerState.cs:269>
+[mount]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/WeaponMountingStates/IdleWeaponMountingState.cs:1905>
+[yaw]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/MovementContext.cs:6044>
+[average]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/MovingAverage.cs:65>
+[accel]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/MovementContext.cs:17506>
+[floor]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/MovementContext.cs:12618>
+[span]: <D:/SPT/5.0 BE 48982-c8ab681-20261211/SPT_Runtime/SPT_Data/database/globals.json:11424>
+[curve]: <D:/SPT/5.0 BE 48982-c8ab681-20261211/SPT_Runtime/SPT_Data/database/globals.json:11542>
+[ads]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/Animations/ProceduralWeaponAnimation.cs:2076>
+[weight]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/Animations/ProceduralWeaponAnimation.cs:5627>
+[cam]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/Animations/ProceduralWeaponAnimation.cs:18448>
+[mounted]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/Animations/ProceduralWeaponAnimation.cs:15740>
+[fixed]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/FirstPersonStrategy.cs:162>
+[route]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/MountingStrategy.cs:955>
+[clock]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/Player.cs:150870>
+[blender]: <D:/SPT/EFT-Decompiled/1.3.5.1-48982-6fb17acb-BE-c8ab681-20261211/Recovered-Assembly-CSharp/EFT/Player.cs:8238>
 [oldSnapshot]: <D:/SPT/EFT-Decompiled/0.16.9.5-40743-f137e819/README.md>
 [oldOriginalClamp]: <D:/SPT/EFT-Decompiled/0.16.9.5-40743-f137e819/Assembly-CSharp-Original/EFT/MovementState.cs:195>
 [oldOriginalSprint]: <D:/SPT/EFT-Decompiled/0.16.9.5-40743-f137e819/Assembly-CSharp-Original/EFT/MovementContext.cs:2325>
