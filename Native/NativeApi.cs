@@ -12,12 +12,28 @@ namespace Liquidwarp.FrameSweep;
 
 internal static unsafe class NativeApi
 {
+    // Field order is part of the FrameSweep_Initialize_v5 ABI in FrameSweep.cpp.
     private struct Bindings
     {
-        public nint Clamp, Gain, SetRotation, ProcessSpring, Assignable, SprintClass, TransitionClass;
+        public nint Clamp;
+        public nint Gain;
+        public nint SetRotation;
+        public nint ProcessSpring;
+        public nint Assignable;
+        public nint SprintClass;
+        public nint TransitionClass;
         public nint FirearmClass;
-        public nint GetStaticField, WorldField, CameraIsAiming, FirstPerson, Mounting, Stationary;
-        public nint AddValue, FrameCount, DeltaTime, FixedTime, RenderTime;
+        public nint GetStaticField;
+        public nint WorldField;
+        public nint CameraIsAiming;
+        public nint FirstPerson;
+        public nint Mounting;
+        public nint Stationary;
+        public nint AddValue;
+        public nint FrameCount;
+        public nint DeltaTime;
+        public nint FixedTime;
+        public nint RenderTime;
         public Native48982.Inputs* Inputs;
         public delegate* unmanaged<nint, int, double*> BindHistory;
     }

@@ -107,17 +107,28 @@ public static unsafe class NativeTiming
         double* buffer = stackalloc double[61];
         ring = buffer;
         Shared shared = default;
+        const int firstPersonClass = 1, mountingClass = 2, stationaryClass = 3, firearmClass = 4;
         nint* bindings = stackalloc nint[] {
             (nint)(delegate* unmanaged<Vec3*, nint, Vec3*, nint, Vec3*>)&Stock,
             (nint)(delegate* unmanaged<nint, nint, float>)&Gain,
-            (nint)(delegate* unmanaged<nint, Vec2, nint, void>)&SetRotation, 0,
-            (nint)(delegate* unmanaged<nint, nint, byte>)&Assignable, 0, 0,
-            4,
-            (nint)(delegate* unmanaged<nint, nint*, void>)&ReadWorld, 0,
-            (nint)(delegate* unmanaged<nint, nint, byte>)&CameraAiming, 1, 2, 3,
+            (nint)(delegate* unmanaged<nint, Vec2, nint, void>)&SetRotation,
+            0, // ProcessSpring
+            (nint)(delegate* unmanaged<nint, nint, byte>)&Assignable,
+            0, // SprintClass
+            0, // TransitionClass
+            firearmClass,
+            (nint)(delegate* unmanaged<nint, nint*, void>)&ReadWorld,
+            0, // WorldField
+            (nint)(delegate* unmanaged<nint, nint, byte>)&CameraAiming,
+            firstPersonClass,
+            mountingClass,
+            stationaryClass,
             (nint)(delegate* unmanaged<nint, double, nint, void>)&StockYaw,
-            (nint)(delegate* unmanaged<int>)&FrameCount, (nint)(delegate* unmanaged<float>)&DeltaTime,
-            (nint)(delegate* unmanaged<double>)&FixedTime, (nint)(delegate* unmanaged<double>)&RenderTime, (nint)(&shared),
+            (nint)(delegate* unmanaged<int>)&FrameCount,
+            (nint)(delegate* unmanaged<float>)&DeltaTime,
+            (nint)(delegate* unmanaged<double>)&FixedTime,
+            (nint)(delegate* unmanaged<double>)&RenderTime,
+            (nint)(&shared),
             (nint)(delegate* unmanaged<nint, int, double*>)&Bind
         };
         init(bindings);
@@ -142,7 +153,7 @@ public static unsafe class NativeTiming
         *(nint*)(player + 0x3C0) = camera;
         *(nint*)(camera + 0x488) = strategy;
         *(nint*)(camera + 0x3B8) = 1;
-        *(nint*)strategy = 1;
+        *(nint*)strategy = firstPersonClass;
         *(nint*)(state + 0x48) = context;
         *(float*)(state + 0x30) = 1;
         *(float*)(state + 0x40) = 10;
@@ -270,6 +281,20 @@ public static unsafe class NativeTiming
         sampleAds(camera, spring, 1, 0.02f);
         sampleAds(camera, spring, 1, 0.02f);
         Close(*(float*)(spring + 0x1C), 2.75f, "new entry at identical timestamp delivered once");
+
+        // A different blend at the same timestamp starts a new sequence too.
+        nint replacement = state + 0x700;
+        *(float*)(replacement + 0x14) = 10.99f;
+        *(float*)(replacement + 0x18) = 0.5f;
+        *(float*)(replacement + 0x1C) = 100;
+        *(nint*)(camera + 0x310) = replacement;
+        sampleAds(camera, spring, 1, 0.02f);
+        Close(*(float*)(spring + 0x1C), 3.25f, "replaced blend at identical timestamp starts a new sequence");
+        restart(blender, 1, klass);
+        sampleAds(camera, spring, 1, 0.02f);
+        Close(*(float*)(spring + 0x1C), 3.25f, "only the current blend restarts the cursor");
+        *(nint*)(camera + 0x310) = blender;
+
         // Select 30 Hz at the first render. Keep that cadence through a live
         // reference-rate change while reading the edited blend on the next call.
         shared.Fps = 30;

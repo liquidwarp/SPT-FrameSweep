@@ -9,6 +9,24 @@ foreach ($name in 'MonoMod.Utils','MonoMod.Core','Iced') {
 $mod = [Reflection.Assembly]::LoadFrom($ClientAssembly)
 $native = $mod.GetType('Liquidwarp.FrameSweep.Native48982', $true)
 $flags = [Reflection.BindingFlags]'Public, NonPublic, Instance, Static'
+
+# Match the native static assertions before passing the test bindings to the DLL.
+$bindings = $mod.GetType('Liquidwarp.FrameSweep.NativeApi+Bindings', $true)
+$inputs = $mod.GetType('Liquidwarp.FrameSweep.Native48982+Inputs', $true)
+if ([Runtime.InteropServices.Marshal]::SizeOf([type]$bindings) -ne 168 -or
+    [Runtime.InteropServices.Marshal]::OffsetOf($bindings, 'CameraIsAiming') -ne 80 -or
+    [Runtime.InteropServices.Marshal]::OffsetOf($bindings, 'Inputs') -ne 152 -or
+    [Runtime.InteropServices.Marshal]::OffsetOf($bindings, 'BindHistory') -ne 160) {
+    throw 'Unexpected FrameSweep_Initialize_v5 binding layout'
+}
+if ([Runtime.InteropServices.Marshal]::SizeOf([type]$inputs) -ne 40 -or
+    [Runtime.InteropServices.Marshal]::OffsetOf($inputs, 'CorrectedAverage') -ne 24 -or
+    [Runtime.InteropServices.Marshal]::OffsetOf($inputs, 'EnabledFixes') -ne 32 -or
+    [Runtime.InteropServices.Marshal]::OffsetOf($inputs, 'Fps') -ne 36) {
+    throw 'Unexpected shared input layout'
+}
+'PASS  managed bindings and shared input layouts'
+
 $dll = Join-Path $SPTPath 'GameAssembly.dll'
 $validate = $native.GetMethod('Validate', $flags)
 $createSites = $native.GetMethod('CreateSites', $flags)

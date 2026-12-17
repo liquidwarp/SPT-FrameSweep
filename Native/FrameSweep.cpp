@@ -1,6 +1,7 @@
 #include <windows.h>
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <utility>
 
@@ -53,6 +54,13 @@ struct Bindings {
     SharedInputs* inputs;
     double* (*bindHistory)(void*, int);
 };
+
+// FrameSweep_Initialize_v5 receives NativeApi.Bindings and Native48982.Inputs on x64.
+static_assert(sizeof(Bindings) == 168 && offsetof(Bindings, cameraIsAiming) == 80);
+static_assert(offsetof(Bindings, inputs) == 152 && offsetof(Bindings, bindHistory) == 160);
+static_assert(sizeof(SharedInputs) == 40 && offsetof(SharedInputs, average) == 24);
+static_assert(offsetof(SharedInputs, enabledFixes) == 32 && offsetof(SharedInputs, fps) == 36);
+
 static Bindings game;
 static DWORD gameThread;
 static thread_local Mouse* mouse;
@@ -235,38 +243,51 @@ struct Timing {
         return float(end) < entry || (speed >= 0 && (float(start) - entry) * speed >= initial);
     }
 };
-static void* sampledSpring;
-static void* sampledBlend;
+
+// Fixed and render calls consume the same samples at the rate chosen on entry.
+struct AdsCursor {
+    void* blend;
+    void* spring;
+    float entryTime;
+    int entryFps, nextSample;
+
+    void restart(void* currentBlend) {
+        blend = currentBlend;
+        spring = nullptr;
+    }
+
+    void begin(void* currentSpring, const Timing& time) {
+        if (spring == currentSpring && entryTime == time.entry) return;
+        spring = currentSpring;
+        entryTime = time.entry;
+        entryFps = time.fps;
+        nextSample = 0;
+    }
+};
+static AdsCursor ads{};
 
 // IsAiming resets this blend through its virtual Value setter. Two resets can
 // have identical Unity timestamps, even with no intervening fixed or render call.
 EXPORT void RestartSwayBlend(void* blend, float value, void* klass) {
-    if (GetCurrentThreadId() == gameThread && blend == sampledBlend) sampledSpring = nullptr;
+    if (GetCurrentThreadId() == gameThread && blend == ads.blend) ads.restart(blend);
     auto setValue = field<void (*)(void*, float, void*)>(klass, 0x1A8);
     setValue(blend, value, field<void*>(klass, 0x1B0));
 }
-static float entryTime;
-static int entryFps, nextSample;
 
 EXPORT void ApplySamples(void* camera, void* spring, const Timing* time, bool render) {
-    if (sampledSpring != spring || entryTime != time->entry) {
-        sampledSpring = spring;
-        entryTime = time->entry;
-        entryFps = time->fps;
-        nextSample = 0;
-    }
+    ads.begin(spring, *time);
     float start = static_cast<float>(time->start);
     float end = static_cast<float>(time->end);
     if (time->outsideFade()) return;
-    double step = 1.f / entryFps;
-    int first = static_cast<int>(std::floor((time->start - entryTime) / step));
-    if (first > nextSample) nextSample = first;
+    double step = 1.f / ads.entryFps;
+    int first = static_cast<int>(std::floor((time->start - ads.entryTime) / step));
+    if (first > ads.nextSample) ads.nextSample = first;
     float weight = 0;
-    for (;; ++nextSample) {
-        float due = static_cast<float>(entryTime + nextSample * step);
+    for (;; ++ads.nextSample) {
+        float due = static_cast<float>(ads.entryTime + ads.nextSample * step);
         if (due > end || (!render && due == end)) break;
         if (due >= start)
-            weight += std::fmin(1.f, std::fmax(0.f, time->initial - float(nextSample) / entryFps * time->speed));
+            weight += std::fmin(1.f, std::fmax(0.f, time->initial - float(ads.nextSample) / ads.entryFps * time->speed));
     }
     const auto& direction = field<Vec3>(camera, 0x300);
     auto& velocity = field<Vec3>(spring, 0x1C);
@@ -313,10 +334,7 @@ EXPORT bool SampleAds(void* camera, void* spring, int ticksLeft, float stepOrBle
     if (!strategy) return false;
     void* klass = field<void*>(strategy, 0);
     if (klass != game.firstPerson && klass != game.mounting && klass != game.stationary) return false;
-    if (sampledBlend != blend) {
-        sampledBlend = blend;
-        sampledSpring = nullptr;
-    }
+    if (ads.blend != blend) ads.restart(blend);
     ApplySamples(camera, spring, &timing, ticksLeft == 0);
     return true;
 }

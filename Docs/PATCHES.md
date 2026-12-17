@@ -8,7 +8,7 @@ Before writing any patches, the loader verifies the field offsets, virtual slots
 
 FrameSweep edits the x64 instructions in the process's loaded copy of `GameAssembly.dll`. The file on disk stays unchanged. Each patch redirects execution from a specific point inside an IL2CPP method to a short block of machine code called an **adapter**.
 
-After validation, [`Native48982.Install`](../Native/Native48982.cs) uses MonoMod to allocate executable memory within 1 GiB of each site. It uses `Iced.Intel` to assemble each adapter at its allocated address. Once all adapters are ready, MonoMod's `PatchData` writes a five-byte `CALL` (`E8`) or `JMP` (`E9`) at each site. The four bytes after the opcode encode the signed distance from the end of that instruction to the adapter. FrameSweep fills unused bytes with `NOP` (`90`) so the surrounding instructions keep their addresses.
+After validation, [`Native48982.Install`](../Native/Native48982.cs) calls `PrepareFragment` for every site. This helper uses MonoMod to allocate executable memory within 1 GiB of the site and `Iced.Intel` to assemble the adapter at its allocated address. Once all adapters are ready, MonoMod's `PatchData` writes a five-byte `CALL` (`E8`) or `JMP` (`E9`) at each site. The four bytes after the opcode encode the signed distance from the end of that instruction to the adapter. FrameSweep fills unused bytes with `NOP` (`90`) so the surrounding instructions keep their addresses.
 
 ### Example — replacing the sprint average read
 
@@ -54,7 +54,7 @@ This lets Harmony install before or after FrameSweep. FrameSweep assumes entry h
 
 ## Verification
 
-Run `.\build.ps1 -SPTPath <client> -Test` with PowerShell 7.6 or later to check the installed instructions against the 48982 reference layout. The offline suite changes clamp calls and stack operands in memory to exercise rejection, simulates independent method moves and checks the compiled C++ calling convention, turn budgets and ADS impulses across frame schedules. [Offline checks](../Tests/Test-Native.ps1) · [Timing tests](../Tests/NativeTiming.cs)
+Run `.\build.ps1 -SPTPath <client> -Test` with PowerShell 7.6 or later to check the installed instructions against the 48982 reference layout. The native build and offline suite check the sizes and key field offsets of the 21-pointer binding table and the 40-byte shared inputs. The suite also changes clamp calls and stack operands in memory to exercise rejection, simulates independent method moves and checks the compiled C++ calling convention, turn budgets and ADS impulses across frame schedules. [Offline checks](../Tests/Test-Native.ps1) · [Timing tests](../Tests/NativeTiming.cs)
 
 The [disposable Unity probe](../Tests/Invoke-NativeProbe.ps1) exercises live method resolution, rejection of incorrect offsets and [gameplay fixtures](../Tests/NativeProbe.cs) with the fixes enabled and disabled. Its test-only hooks use SPT's `ModulePatch` as each fixture becomes ready. [Frame replay](../Tests/FrameReplay.cs) checks firearm swipes and spring motion at target rates of 30, 60, 120 and alternating 120/30 FPS, including a stock displacement comparison at 60 FPS.
 

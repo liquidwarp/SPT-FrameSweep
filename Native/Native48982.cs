@@ -294,33 +294,39 @@ internal static unsafe class Native48982
 
         fixed (Inputs* inputs = Storage)
             NativeApi.Load(_image, methods, inputs);
+
+        // Finish every adapter before redirecting the first live site.
         var system = PlatformTriple.Current.System;
-        foreach (var site in Sites)
-        {
-            nint address = _image + site.Rva;
-            var request = new PositionedAllocationRequest(address, address - 0x40000000, address + 0x40000000,
-                new AllocationRequest(192) { Executable = true, Alignment = 16 });
-            if (!system.MemoryAllocator.TryAllocateInRange(request, out site.Fragment))
-                throw new InvalidOperationException($"Could not allocate FrameSweep's fragment for {site.Rva:X}.");
-            var assembler = new Assembler(64);
-            site.Emit(assembler, (ulong)address);
-            using var code = new MemoryStream();
-            assembler.Assemble(new StreamCodeWriter(code), (ulong)site.Fragment.BaseAddress);
-            if (code.Length > site.Fragment.Size) throw new InvalidOperationException("Native fragment exceeds its allocation.");
-            system.PatchData(PatchTargetKind.Executable, site.Fragment.BaseAddress, code.ToArray(), default);
-            Array.Fill(site.Jump, (byte)0x90);
-            site.Jump[0] = site.Call ? (byte)0xE8 : (byte)0xE9;
-            BitConverter.TryWriteBytes(site.Jump.AsSpan(1), checked((int)(site.Fragment.BaseAddress - address - 5)));
-            if (site.ResumeDelta != 0)
-            {
-                site.Jump[5] = 0xE9;
-                BitConverter.TryWriteBytes(site.Jump.AsSpan(6), site.ResumeDelta - 10);
-            }
-        }
+        foreach (var site in Sites) PrepareFragment(system, site);
         foreach (var site in Sites)
         {
             system.PatchData(PatchTargetKind.Executable, _image + site.Rva, site.Jump, default);
             site.Installed = true;
+        }
+    }
+
+    private static void PrepareFragment(ISystem system, Site site)
+    {
+        nint address = _image + site.Rva;
+        var request = new PositionedAllocationRequest(address, address - 0x40000000, address + 0x40000000,
+            new AllocationRequest(192) { Executable = true, Alignment = 16 });
+        if (!system.MemoryAllocator.TryAllocateInRange(request, out site.Fragment))
+            throw new InvalidOperationException($"Could not allocate FrameSweep's fragment for {site.Rva:X}.");
+
+        var assembler = new Assembler(64);
+        site.Emit(assembler, (ulong)address);
+        using var code = new MemoryStream();
+        assembler.Assemble(new StreamCodeWriter(code), (ulong)site.Fragment.BaseAddress);
+        if (code.Length > site.Fragment.Size) throw new InvalidOperationException("Native fragment exceeds its allocation.");
+        system.PatchData(PatchTargetKind.Executable, site.Fragment.BaseAddress, code.ToArray(), default);
+
+        Array.Fill(site.Jump, (byte)0x90);
+        site.Jump[0] = site.Call ? (byte)0xE8 : (byte)0xE9;
+        BitConverter.TryWriteBytes(site.Jump.AsSpan(1), checked((int)(site.Fragment.BaseAddress - address - 5)));
+        if (site.ResumeDelta != 0)
+        {
+            site.Jump[5] = 0xE9;
+            BitConverter.TryWriteBytes(site.Jump.AsSpan(6), site.ResumeDelta - 10);
         }
     }
 
