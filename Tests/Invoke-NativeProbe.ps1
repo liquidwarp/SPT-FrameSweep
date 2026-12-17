@@ -1,6 +1,6 @@
 #Requires -Version 7.6
 param(
-    [string]$SPTPath = 'D:\SPT\5.0 BE 48982-c8ab681-20261211',
+    [string]$SPTPath,
     [switch]$PrepareOnly,
     [switch]$LiveOnly,
     [string]$GameplayBaselineDirectory,
@@ -9,6 +9,13 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot
+
+if (-not $PSBoundParameters.ContainsKey('SPTPath')) {
+    $SPTPath = dotnet msbuild "$project\Directory.Build.props" -getProperty:SPTPath
+    if ($LASTEXITCODE -ne 0) { throw "Could not read SPTPath from MSBuild. $SPTPath" }
+}
+if (-not $SPTPath) { throw 'Pass -SPTPath or define SPTPath in SPT.5.0.local.props above the repository.' }
+
 $source = (Resolve-Path -LiteralPath $SPTPath).Path
 $dll = "$project\bin\Release\net10.0\Liquidwarp-FrameSweep.dll"
 # A relocated client can only supply its method addresses inside Unity.
@@ -103,7 +110,9 @@ function Invoke-Probe {
 
 function Invoke-ProbeClient([switch]$ExpectVersionMismatch, [switch]$Baseline) {
     $report = "$copy\probe.txt"
+    $startupLog = "$copy\tushonka.log"
     $loaderLog = "$copy\BepInEx\LogOutput.log"
+    [IO.File]::WriteAllText($startupLog, '')
     [IO.File]::WriteAllText($loaderLog, '')
     [IO.File]::WriteAllText($report, '')
     [IO.File]::WriteAllText("$copy\unity.log", '')
@@ -124,7 +133,7 @@ function Invoke-ProbeClient([switch]$ExpectVersionMismatch, [switch]$Baseline) {
         $unityLog = Get-Content -Raw -LiteralPath "$copy\unity.log"
         $playerError = $unityLog -match '(?m)^\s*(?:at\s+)?EFT\.Player\.\.ctor\s*\('
         if ($runtimeErrors -or $result -notmatch 'COMPLETE' -or $result -match 'FAIL') {
-            Get-Content -LiteralPath $loaderLog,"$copy\unity.log" -Tail 18 -ErrorAction SilentlyContinue
+            Get-Content -LiteralPath $startupLog,$loaderLog,"$copy\unity.log" -Tail 18 -ErrorAction SilentlyContinue
             if ($runtimeErrors) {
                 throw "BepInEx reported a runtime failure in $loaderLog`n$($runtimeErrors -join [Environment]::NewLine)"
             }
