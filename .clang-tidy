@@ -1,0 +1,12 @@
+# Shared fix flags match the signed 32-bit C# enum. Native callback argument
+# order is fixed by the game and the managed adapter.
+Checks: >
+  -*,
+  clang-analyzer-*,
+  bugprone-*,
+  performance-*,
+  -bugprone-signed-bitwise,
+  -bugprone-easily-swappable-parameters,
+  -performance-enum-size
+WarningsAsErrors: '*'
+HeaderFilterRegex: '.*[\\/]Native[\\/].*'

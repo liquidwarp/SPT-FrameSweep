@@ -25,6 +25,9 @@ public static unsafe class NativeTiming
     static double* ring;
     static int binds, adsReads, aimingReads, mouseReads, stockWrites;
     static double lastStockDelta;
+    static int springTicks;
+    static nint lastSpring, lastSpringMethod;
+    static float lastStep, velocityAtTick;
 
     [StructLayout(LayoutKind.Explicit, Size = 40)] struct Shared
     {
@@ -61,6 +64,14 @@ public static unsafe class NativeTiming
     [UnmanagedCallersOnly] static float Gain(nint player, nint method) => 1;
     [UnmanagedCallersOnly] static byte Assignable(nint parent, nint klass) => 1;
     [UnmanagedCallersOnly] static void SetRotation(nint ctx, Vec2 value, nint method) {}
+    [UnmanagedCallersOnly] static void ProcessSpring(nint spring, float dt, nint method)
+    {
+        springTicks++;
+        lastSpring = spring;
+        lastSpringMethod = method;
+        lastStep = dt;
+        velocityAtTick = *(float*)(spring + 0x1C);
+    }
     [UnmanagedCallersOnly] static Vec3* Stock(Vec3* result, nint s, Vec3* delta, nint method)
     {
         *result = new Vec3 { X = -1 };
@@ -112,7 +123,7 @@ public static unsafe class NativeTiming
             (nint)(delegate* unmanaged<Vec3*, nint, Vec3*, nint, Vec3*>)&Stock,
             (nint)(delegate* unmanaged<nint, nint, float>)&Gain,
             (nint)(delegate* unmanaged<nint, Vec2, nint, void>)&SetRotation,
-            0, // ProcessSpring
+            (nint)(delegate* unmanaged<nint, float, nint, void>)&ProcessSpring,
             (nint)(delegate* unmanaged<nint, nint, byte>)&Assignable,
             0, // SprintClass
             0, // TransitionClass
@@ -314,5 +325,27 @@ public static unsafe class NativeTiming
             throw new Exception("Expected only fixed ticks to query camera aiming");
         if (binds != 2) throw new Exception("An ADS callback rebound the history buffer");
         Console.WriteLine("PASS  ADS fade expiry, same-time re-entry, live blend and per-entry rate");
+
+        // A sample exactly on the fixed boundary belongs to the render call.
+        var tick = (delegate* unmanaged<nint, float, nint, int, void>)Export("SpringTick");
+        shared.Fps = 64;
+        const float step = 1f / 64;
+        fixedTime = renderTime = 14;
+        *(float*)(blender + 0x14) = 14 - step;
+        *(float*)(blender + 0x18) = 1;
+        *(Vec3*)(spring + 0x1C) = default;
+        tick(spring, step, camera, 1);
+        if (springTicks != 1 || lastSpring != spring || lastSpringMethod != 0 || lastStep != step)
+            throw new Exception("SpringTick did not forward the original spring and step exactly once");
+        Close(velocityAtTick, 1, "sample applied before stock spring processing");
+        sampleAds(camera, spring, 0, 1);
+        sampleAds(camera, spring, 0, 1);
+        Close(*(float*)(spring + 0x1C), 2, "render consumes the boundary sample only once");
+        shared.Enabled &= ~overswing;
+        fixedTime += 2 * step;
+        tick(spring, step, camera, 1);
+        if (springTicks != 2) throw new Exception("Disabled overswing must still advance the spring");
+        Close(velocityAtTick, 2, "disabled overswing forwards without sampling");
+        Console.WriteLine("PASS  fixed spring forwarding and shared fixed/render boundary");
     }
 }

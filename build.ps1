@@ -8,10 +8,40 @@ param(
 
     [switch]$Test,
 
-    [switch]$PackageRelease
+    [switch]$PackageRelease,
+
+    [switch]$FormatCpp
 )
 
 $ErrorActionPreference = 'Stop'
+
+if ($Test -or $FormatCpp) {
+    function Find-ClangTool([string]$Name) {
+        $tool = Get-Command "$Name.exe" -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if ($tool) { return $tool.Source }
+        $tool = Get-Item "$HOME\.vscode\extensions\ms-vscode.cpptools-*\LLVM\bin\$Name.exe" -ErrorAction SilentlyContinue |
+            Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        if ($tool) { return $tool.FullName }
+        throw "Missing $Name. Add LLVM to PATH or install the VS Code C/C++ extension."
+    }
+
+    $format = Find-ClangTool clang-format
+    $sources = @(Get-Item "$PSScriptRoot\Native\*.cpp", "$PSScriptRoot\Tests\*.cpp")
+    $files = @($sources.FullName) + (Get-Item "$PSScriptRoot\Native\*.h").FullName
+    if ($FormatCpp) {
+        & $format -i @files
+        if ($LASTEXITCODE) { throw 'clang-format failed.' }
+        if (-not ($Test -or $InstallMod -or $PackageRelease)) { return }
+    }
+    if ($Test) {
+        $tidy = Find-ClangTool clang-tidy
+        & $format --dry-run --Werror @files
+        if ($LASTEXITCODE) { throw 'C++ formatting differs. Run .\build.ps1 -FormatCpp.' }
+        & $tidy --quiet $sources.FullName '--' --driver-mode=cl /std:c++17 /MT /W4
+        if ($LASTEXITCODE) { throw 'clang-tidy failed.' }
+        'PASS  clang-format and clang-tidy'
+    }
+}
 
 if (-not $PSBoundParameters.ContainsKey('SPTPath')) {
     $SPTPath = dotnet msbuild "$PSScriptRoot\Directory.Build.props" -getProperty:SPTPath
@@ -30,6 +60,7 @@ $buildArgs = @(
     "-p:SPTPath=$SPTPath"
     "-p:InstallMod=$($InstallMod.IsPresent)"
     "-p:PackageRelease=$($PackageRelease.IsPresent)"
+    "-p:TestCpp=$($Test.IsPresent)"
     "-m:1"
     "-p:NuGetAudit=false"
     "-tl:off"

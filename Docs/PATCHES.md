@@ -54,7 +54,18 @@ This lets Harmony install before or after FrameSweep. FrameSweep assumes entry h
 
 ## Verification
 
-Run `.\build.ps1 -SPTPath <client> -Test` with PowerShell 7.6 or later to check the installed instructions against the 48982 reference layout. The native build and offline suite check the sizes and key field offsets of the 21-pointer binding table and the 40-byte shared inputs. The suite also changes clamp calls and stack operands in memory to exercise rejection, simulates independent method moves and checks the compiled C++ calling convention, turn budgets and ADS impulses across frame schedules. [Offline checks](../Tests/Test-Native.ps1) · [Timing tests](../Tests/NativeTiming.cs)
+Run [build.ps1](../build.ps1) from PowerShell 7.6 or later on Windows x64 with the .NET 10 SDK and Microsoft C++ Build Tools, including a Windows SDK. The native DLL and test executable use C++17 with MSVC warnings treated as errors (`/W4 /WX`).
+
+| Command | Purpose | Requires SPT |
+| --- | --- | --- |
+| `.\build.ps1 -Test` | Checks C++ formatting, runs static analysis, builds the mod and runs all offline tests. | Yes |
+| `.\build.ps1 -FormatCpp` | Formats the C++ sources and headers in place. Combine with `-Test` to run the full suite afterward. | No |
+
+The script looks for `clang-format` and `clang-tidy` on `PATH`, then in the VS Code C/C++ extension. Both were verified with LLVM 23.1.1. Only `-FormatCpp` rewrites source files. Pass `-SPTPath <client>` to override the local SPT path for tests. [Formatting rules](../.clang-format) · [Lint checks](../.clang-tidy)
+
+[C++ tests](../Tests/TurnHistoryTests.cpp) exercise the [production turn history](../Native/TurnHistory.h) directly, including fractional windows, direction changes, pauses and long frames. The [DLL tests](../Tests/NativeTiming.cs) call the compiled exports with simulated game callbacks. They check turn budgets and ADS impulses across frame schedules. Each fixed tick must advance the spring once. When a sample falls exactly on a tick boundary, the render call must apply it once.
+
+The [full offline suite](../Tests/Test-Native.ps1) compares the installed instructions with the 48982 reference layout. The native build and offline suite check the sizes and key field offsets of the 21-pointer binding table and the 40-byte shared inputs. The suite also changes clamp calls and stack operands in memory to exercise rejection and simulates independent method moves.
 
 The [disposable Unity probe](../Tests/Invoke-NativeProbe.ps1) exercises live method resolution, rejection of incorrect offsets and [gameplay fixtures](../Tests/NativeProbe.cs) with the fixes enabled and disabled. Its test-only hooks use SPT's `ModulePatch` as each fixture becomes ready. [Frame replay](../Tests/FrameReplay.cs) checks firearm swipes and spring motion at target rates of 30, 60, 120 and alternating 120/30 FPS, including a stock displacement comparison at 60 FPS.
 

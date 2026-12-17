@@ -1,17 +1,21 @@
-#include <windows.h>
-#include <algorithm>
+#include "TurnHistory.h"
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <utility>
+#include <windows.h>
 
 #define EXPORT extern "C" __declspec(dllexport)
 
-struct Vec2 { float x, y; };
-struct Vec3 { float x, y, z; };
+struct Vec2 {
+    float x, y;
+};
 
-template<class T>
-static T& field(void* instance, unsigned offset) {
+struct Vec3 {
+    float x, y, z;
+};
+
+template <class T> static T& field(void* instance, unsigned offset) {
     return *reinterpret_cast<T*>(static_cast<char*>(instance) + offset);
 }
 
@@ -22,15 +26,16 @@ struct Mouse {
     int sprint, aiming;
 };
 
-
 // Bit values match Native48982.Fix in the loader.
 enum Fix { SprintTurning = 2, AdsTurning = 4, AdsOverswing = 8 };
+
 struct SharedInputs {
     uintptr_t stackLow, stackHigh;
     void* stock;
     double average;
     volatile int enabledFixes, fps;
 };
+
 struct Bindings {
     Vec3* (*stockClamp)(Vec3*, void*, Vec3*, void*);
     float (*gain)(void*, void*);
@@ -94,18 +99,22 @@ EXPORT void MouseRotate(void* player, Vec2 delta, bool ignore, void* klass) {
             if (hands && field<void*>(hands, 0x10)) {
                 auto handsClass = field<void*>(hands, 0);
                 if (game.assignable(game.firearmClass, handsClass))
-                    input.aiming = field<bool (*)(void*, void*)>(handsClass, 0x6C8)(hands, field<void*>(handsClass, 0x6D0));
+                    input.aiming =
+                        field<bool (*)(void*, void*)>(handsClass, 0x6C8)(hands, field<void*>(handsClass, 0x6D0));
             }
         }
         if (input.sprint || input.aiming) {
             input.context = field<void*>(player, 0x60);
             input.frame = game.frameCount();
-            input.frameAllowance = game.inputs->fps * game.deltaTime();
+            input.frameAllowance = static_cast<float>(game.inputs->fps) * game.deltaTime();
         }
     }
     Mouse* previous = std::exchange(mouse, &input);
-    __try { rotate(player, delta, ignore, method); }
-    __finally { mouse = previous; }
+    __try {
+        rotate(player, delta, ignore, method);
+    } __finally {
+        mouse = previous;
+    }
 }
 
 // Windows x64 IL2CPP passes the Vector3 result buffer before 'this'.
@@ -116,8 +125,8 @@ static Vec3* ClampTurn(Vec3* result, void* state, Vec3* delta, void* method, flo
         return game.stockClamp(result, state, delta, method);
     void* klass = field<void*>(state, 0);
     float cap = field<float>(state, 0x40);
-    if (cap <= 0 || !(input->aiming || (input->sprint &&
-        (game.assignable(game.sprintClass, klass) || game.assignable(game.transitionClass, klass)))))
+    if (cap <= 0 || !(input->aiming || (input->sprint && (game.assignable(game.sprintClass, klass) ||
+                                                          game.assignable(game.transitionClass, klass)))))
         return game.stockClamp(result, state, delta, method);
 
     if (budgetOwner != input->context || budgetFrame != input->frame) {
@@ -156,8 +165,11 @@ EXPORT void ClampCollidable(void* state, Vec2* delta, bool ignore, float* refund
 
 EXPORT void SetRelative(void* context, Vec2 value, void* method) {
     void* previous = std::exchange(relativeContext, context);
-    __try { game.setRotation(context, value, method); }
-    __finally { relativeContext = previous; }
+    __try {
+        game.setRotation(context, value, method);
+    } __finally {
+        relativeContext = previous;
+    }
 }
 
 EXPORT void SetCollidableRelative(void* context, Vec2 value, float refund, float appliedYaw) {
@@ -166,45 +178,12 @@ EXPORT void SetCollidableRelative(void* context, Vec2 value, float refund, float
     SetRelative(context, value, nullptr);
 }
 
-struct TurnHistory {
-    double* samples;
-    int span;
-    int frame = -1;
-    double time = 0, yaw = 0, frameStartTime = 0, frameStartYaw = 0;
-
-    double record(int currentFrame, float seconds, double delta, int fps) {
-        if (frame != currentFrame) {
-            frame = currentFrame;
-            frameStartTime = time;
-            frameStartYaw = yaw;
-            time += seconds * fps;
-        }
-        const int64_t size = int64_t(span) + 1;
-        if (time != frameStartTime) {
-            yaw += delta;
-            double rate = (yaw - frameStartYaw) / (time - frameStartTime);
-            int64_t last = static_cast<int64_t>(time);
-            // Multiple writes in the same frame revise the same reference ticks.
-            int64_t first = (std::max)(static_cast<int64_t>(frameStartTime) + 1, last - span);
-            for (int64_t tick = first; tick <= last; ++tick)
-                samples[tick % size] = frameStartYaw + (tick - frameStartTime) * rate;
-        }
-        double start = time - span;
-        if (start <= 0) return yaw / span;
-        int64_t tick = static_cast<int64_t>(start);
-        double before = samples[tick % size], after = samples[(tick + 1) % size];
-        return (yaw - (before + (after - before) * (start - tick))) / span;
-    }
-};
 static TurnHistory history{};
 
-static float deltaAngle(float delta) {
-    float angle = delta - std::floor(delta / 360.f) * 360.f;
-    angle = std::fmin(360.f, std::fmax(0.f, angle));
-    return angle > 180.f ? angle - 360.f : angle;
-}
+struct YawAngles {
+    float previous, requested;
+};
 
-struct YawAngles { float previous, requested; };
 EXPORT void RecordYaw(void* stock, double delta, void* context, YawAngles angles) {
     game.addValue(stock, delta, nullptr);
     if (GetCurrentThreadId() != gameThread) return;
@@ -264,6 +243,7 @@ struct AdsCursor {
         nextSample = 0;
     }
 };
+
 static AdsCursor ads{};
 
 // IsAiming resets this blend through its virtual Value setter. Two resets can
@@ -279,15 +259,18 @@ EXPORT void ApplySamples(void* camera, void* spring, const Timing* time, bool re
     float start = static_cast<float>(time->start);
     float end = static_cast<float>(time->end);
     if (time->outsideFade()) return;
-    double step = 1.f / ads.entryFps;
+    const float fps = static_cast<float>(ads.entryFps);
+    double step = 1.f / fps;
     int first = static_cast<int>(std::floor((time->start - ads.entryTime) / step));
     if (first > ads.nextSample) ads.nextSample = first;
     float weight = 0;
     for (;; ++ads.nextSample) {
         float due = static_cast<float>(ads.entryTime + ads.nextSample * step);
         if (due > end || (!render && due == end)) break;
-        if (due >= start)
-            weight += std::fmin(1.f, std::fmax(0.f, time->initial - float(ads.nextSample) / ads.entryFps * time->speed));
+        if (due >= start) {
+            const float elapsed = static_cast<float>(ads.nextSample) / fps;
+            weight += std::fmin(1.f, std::fmax(0.f, time->initial - elapsed * time->speed));
+        }
     }
     const auto& direction = field<Vec3>(camera, 0x300);
     auto& velocity = field<Vec3>(spring, 0x1C);
@@ -324,11 +307,12 @@ EXPORT bool SampleAds(void* camera, void* spring, int ticksLeft, float stepOrBle
     // Resolve the live Singleton<GameWorld> field on every active call. Unity
     // components can retain an IL2CPP object after their native object is destroyed.
     void* world = nullptr;
-    game.getStaticField(game.worldField, &world);
+    game.getStaticField(game.worldField, static_cast<void*>(&world));
     if (!world || !field<void*>(world, 0x10)) return false;
     void* player = field<void*>(world, 0x230);
     if (!player || !field<void*>(player, 0x10) || field<void*>(player, 0x3C0) != camera ||
-        !field<void*>(camera, 0x10) || field<int>(camera, 0x1A0) != 0) return false;
+        !field<void*>(camera, 0x10) || field<int>(camera, 0x1A0) != 0)
+        return false;
     if (ticksLeft > 0 && (!field<void*>(camera, 0x3B8) || !game.cameraIsAiming(camera, nullptr))) return false;
     void* strategy = field<void*>(camera, 0x488);
     if (!strategy) return false;

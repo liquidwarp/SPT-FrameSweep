@@ -146,9 +146,7 @@ try {
     'PASS  independently relocated callers and destinations'
 } finally { $pe.Dispose(); $file.Dispose() }
 
-$timing = Get-Content -Raw -LiteralPath "$PSScriptRoot/NativeTiming.cs"
-Add-Type -TypeDefinition $timing -CompilerOptions '/unsafe','/nullable:enable'
-[NativeTiming]::Check((Join-Path (Split-Path $ClientAssembly) 'FrameSweep.Native.dll'))
+& "$PSScriptRoot/Test-Timing.ps1" -NativeLibrary (Join-Path (Split-Path $ClientAssembly) 'FrameSweep.Native.dll')
 
 . "$PSScriptRoot\ProbeInputs.ps1"
 $fixture = Join-Path $PSScriptRoot '..\obj\test-probe-inputs'

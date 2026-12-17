@@ -23,13 +23,10 @@ internal static class MyModInfo
         </ItemGroup>
     </Target>
 
-    <Target Name="BuildFrameSweepNative" BeforeTargets="CopyFilesToOutputDirectory"
-            Inputs="$(MSBuildProjectDirectory)\Native\FrameSweep.cpp;$(MSBuildThisFileFullPath)"
-            Outputs="$(TargetDir)FrameSweep.Native.dll">
+    <Target Name="FindNativeTools">
         <PropertyGroup>
             <VsWhere>$(MSBuildProgramFiles32)\Microsoft Visual Studio\Installer\vswhere.exe</VsWhere>
             <VsWhereFilter>-latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64</VsWhereFilter>
-            <NativeObject>$(IntermediateOutputPath)FrameSweep.Native.obj</NativeObject>
         </PropertyGroup>
         <Exec Condition="Exists('$(VsWhere)')"
               Command='"$(VsWhere)" $(VsWhereFilter) -property installationPath -utf8'
@@ -38,15 +35,35 @@ internal static class MyModInfo
         </Exec>
         <PropertyGroup>
             <VcVars64>$(NativeToolsRoot)\VC\Auxiliary\Build\vcvars64.bat</VcVars64>
-            <NativeSource>$(MSBuildProjectDirectory)\Native\FrameSweep.cpp</NativeSource>
-            <NativeCompileFlags>/nologo /std:c++17 /O2 /fp:precise /MT /LD /Fo"$(NativeObject)"</NativeCompileFlags>
-            <NativeLinkFlags>/NOEXP /NOIMPLIB /OUT:"$(TargetDir)FrameSweep.Native.dll"</NativeLinkFlags>
+            <NativeCompileFlags>/nologo /std:c++17 /O2 /fp:precise /MT /W4 /WX</NativeCompileFlags>
         </PropertyGroup>
         <Error Condition="!Exists('$(VcVars64)')" Text="Install the Microsoft C++ Build Tools" />
-        <MakeDir Directories="$(TargetDir)" />
-        <Exec Command='call "$(VcVars64)" &amp;&amp; cl.exe $(NativeCompileFlags) "$(NativeSource)" /link $(NativeLinkFlags)' />
+    </Target>
+
+    <Target Name="BuildFrameSweepNative" BeforeTargets="CopyFilesToOutputDirectory" DependsOnTargets="FindNativeTools"
+            Inputs="Native\FrameSweep.cpp;Native\TurnHistory.h;$(MSBuildThisFileFullPath)"
+            Outputs="$(TargetDir)FrameSweep.Native.dll">
+        <PropertyGroup>
+            <NativeObject>$(IntermediateOutputPath)FrameSweep.Native.obj</NativeObject>
+            <NativeSource>$(MSBuildProjectDirectory)\Native\FrameSweep.cpp</NativeSource>
+            <NativeLinkFlags>/NOEXP /NOIMPLIB /OUT:"$(TargetDir)FrameSweep.Native.dll"</NativeLinkFlags>
+        </PropertyGroup>
+        <MakeDir Directories="$(TargetDir);$(IntermediateOutputPath)" />
+        <Exec Command='call "$(VcVars64)" &amp;&amp; cl.exe $(NativeCompileFlags) /LD /Fo"$(NativeObject)" "$(NativeSource)" /link $(NativeLinkFlags)' />
         <ItemGroup>
             <FileWrites Include="$(NativeObject);$(TargetDir)FrameSweep.Native.dll" />
+        </ItemGroup>
+    </Target>
+
+    <Target Name="TestFrameSweepCpp" AfterTargets="BuildFrameSweepNative" Condition="'$(TestCpp)' == 'true'">
+        <PropertyGroup>
+            <CppTest>$(IntermediateOutputPath)TurnHistoryTests</CppTest>
+        </PropertyGroup>
+        <MakeDir Directories="$(IntermediateOutputPath)" />
+        <Exec Command='call "$(VcVars64)" &amp;&amp; cl.exe $(NativeCompileFlags) /Fo"$(CppTest).obj" /Fe"$(CppTest).exe" Tests\TurnHistoryTests.cpp' />
+        <Exec Command='"$(CppTest).exe"' />
+        <ItemGroup>
+            <FileWrites Include="$(CppTest).obj;$(CppTest).exe" />
         </ItemGroup>
     </Target>
 
