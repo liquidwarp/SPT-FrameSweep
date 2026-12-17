@@ -24,8 +24,8 @@ internal static unsafe class NativeApi
 
     private static nint _library;
     // Keep the native average alive while its pointer identifies the current history.
-    private static MovingAverage _historyOwner;
-    private static double[] _yawSamples;
+    private static MovingAverage? _historyOwner;
+    private static double[]? _yawSamples;
     internal static nint Export(string name) => NativeLibrary.GetExport(_library, name);
 
     private static nint Clock(string getter)
@@ -37,7 +37,8 @@ internal static unsafe class NativeApi
 
     internal static void Load(nint image, NativeMethods methods, Native48982.Inputs* inputs)
     {
-        string folder = Path.GetDirectoryName(typeof(Plugin).Assembly.Location);
+        string folder = Path.GetDirectoryName(typeof(Plugin).Assembly.Location)
+            ?? throw new DirectoryNotFoundException("Cannot locate the FrameSweep plugin directory.");
         nint library = NativeLibrary.Load(Path.Combine(folder, "FrameSweep.Native.dll"));
         if (!NativeLibrary.TryGetExport(library, "FrameSweep_Initialize_v4", out nint initialize))
         {

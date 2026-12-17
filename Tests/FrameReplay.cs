@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Reflection;
 using HarmonyLib;
+using SPTushonka.Reflection.Patching;
 using EFT;
 using EFT.Animations;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
@@ -12,17 +14,19 @@ namespace Liquidwarp.FrameSweep.Tests;
 // The oracle uses the observed Unity clock at each requested frame rate.
 public sealed class FrameReplay(IntPtr pointer) : MonoBehaviour(pointer)
 {
-    private static ProceduralWeaponAnimation camera;
-    private static Player player;
-    private static string report;
-    private static MoveInputTranslator input;
-    private static Il2CppStructArray<float> axes;
-    private static Player.FirearmController firearm, otherFirearm;
-    private static BetterSpring expected, actual, stock;
+    // Start sets up the fixture before enabling Update and FixedUpdate.
+    private static ProceduralWeaponAnimation camera = null!;
+    private static Player player = null!;
+    private static string report = null!;
+    private static MoveInputTranslator input = null!;
+    private static Il2CppStructArray<float> axes = null!;
+    private static Player.FirearmController firearm = null!, otherFirearm = null!;
+    // Step zero creates all three springs before processing or comparing any samples.
+    private static BetterSpring expected = null!, actual = null!, stock = null!;
     private static readonly float[] TickPosition = new float[64], TickVelocity = new float[64];
     private static int observed;
     private static bool comparing;
-    private static string tickError;
+    private static string? tickError;
     private static float stockPeak, stockDifference;
     private static readonly int[] Rates = { 30, 60, 120, 0 };
     private const float FixedStep = 1f / 120;
@@ -46,9 +50,7 @@ public sealed class FrameReplay(IntPtr pointer) : MonoBehaviour(pointer)
         NativeProbe.PrepareFrameSwipes(player.MovementContext);
         report = path;
         camera._strategy = new FirstPersonStrategy();
-        var hooks = new Harmony("net.liquidwarp.framesweep.framereplay");
-        hooks.Patch(AccessTools.Method(typeof(BetterSpring), nameof(BetterSpring.Process)),
-            postfix: new HarmonyMethod(typeof(FrameReplay), nameof(AfterAdvance)));
+        new SpringAdvance().Enable();
         Time.fixedDeltaTime = FixedStep;
         step = -2;
         PaceNextFrame();
@@ -61,13 +63,19 @@ public sealed class FrameReplay(IntPtr pointer) : MonoBehaviour(pointer)
         Application.targetFrameRate = rate != 0 ? rate : ((step & 1) == 0 ? 120 : 30);
     }
 
-    private static void AfterAdvance(BetterSpring __instance)
+    private sealed class SpringAdvance : ModulePatch
     {
-        if (!comparing || __instance.Pointer != actual.Pointer) return;
-        if (observed >= TickPosition.Length || !(Math.Abs(__instance.Value.x - TickPosition[observed]) < 0.0001f &&
-            Math.Abs(__instance._pVel.x - TickVelocity[observed]) < 0.0001f))
-            tickError = $"Unexpected spring state after advance {observed} on frame {step}";
-        observed++;
+        protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(BetterSpring), nameof(BetterSpring.Process));
+
+        [PatchPostfix]
+        private static void AfterAdvance(BetterSpring __instance)
+        {
+            if (!comparing || __instance.Pointer != actual.Pointer) return;
+            if (observed >= TickPosition.Length || !(Math.Abs(__instance.Value.x - TickPosition[observed]) < 0.0001f &&
+                Math.Abs(__instance._pVel.x - TickVelocity[observed]) < 0.0001f))
+                tickError = $"Unexpected spring state after advance {observed} on frame {step}";
+            observed++;
+        }
     }
 
     public void FixedUpdate() { if (active) ticks++; }

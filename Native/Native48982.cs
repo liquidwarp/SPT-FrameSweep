@@ -38,23 +38,27 @@ internal static unsafe class Native48982
     [DllImport("kernel32.dll")]
     private static extern void GetCurrentThreadStackLimits(out nuint low, out nuint high);
 
-    private sealed record Site(int Method, int Offset, Action<Assembler, ulong> Emit, bool Call, int ResumeDelta = 0)
+    private sealed class Site(int method, int offset, byte[] expected, Action<Assembler, ulong> emit, bool call, int resumeDelta)
     {
+        public int Method { get; } = method;
+        public int Offset { get; } = offset;
+        public bool Call { get; } = call;
+        public int ResumeDelta { get; } = resumeDelta;
         public int Rva => checked(Method + Offset);
-        internal readonly byte[] Expected;
-        internal IAllocatedMemory Fragment;
-        internal byte[] Jump;
+        internal readonly Action<Assembler, ulong> Emit = emit;
+        internal readonly byte[] Expected = expected;
+        internal readonly byte[] Jump = new byte[expected.Length];
+        internal IAllocatedMemory? Fragment;
         internal bool Installed;
 
         internal Site(int method, int offset, string bytes, Action<Assembler, ulong> emit, bool call = false, int resumeDelta = 0)
-            : this(method, offset, emit, call, resumeDelta) => Expected = Convert.FromHexString(bytes);
+            : this(method, offset, Convert.FromHexString(bytes), emit, call, resumeDelta) { }
 
         // A direct call or tail jump can move independently of its destination.
         // Reconstruct its exact original bytes for both validation and rollback.
         internal Site(int method, int offset, int target, Action<Assembler, ulong> emit, bool call = true)
-            : this(method, offset, emit, call)
+            : this(method, offset, new byte[5], emit, call, 0)
         {
-            Expected = new byte[5];
             Expected[0] = call ? (byte)0xE8 : (byte)0xE9;
             BitConverter.TryWriteBytes(Expected.AsSpan(1), checked(target - Rva - 5));
         }
@@ -212,6 +216,41 @@ internal static unsafe class Native48982
             return new ReadOnlySpan<byte>(block.Pointer, length);
         }
 
+        void RequireBytes(int rva, string hex)
+        {
+            var bytes = Convert.FromHexString(hex);
+            if (!RequireCode(rva, bytes.Length).SequenceEqual(bytes))
+                throw new NotSupportedException($"FrameSweep's adapter layout at RVA {rva:X} has changed.");
+        }
+
+        void RequireClamp(int rva)
+        {
+            var call = RequireCode(rva, 5);
+            if (call[0] != 0xE8 || rva + 5L + BitConverter.ToInt32(call[1..]) != methods.Clamp)
+                throw new NotSupportedException($"FrameSweep expected a ClampRotation call at RVA {rva:X}.");
+        }
+
+        // The collision adapters bypass the entire clamp branch. Check the stack frame,
+        // input stores, skipped instructions and both reloads at the resume point.
+        // Prone uses RSP+40h for input and RSP+B8h for the second argument's home slot.
+        RequireBytes(methods.Prone, "488BC4534881ECA00000000F2970E8488BD90F2978D8440F2940C8450F57C04889542440C7401800000000");
+        RequireBytes(methods.Prone + 0x36, "4C8D4098F30F10442440488BD10F14C1488D48A84533C9F20F114098F3440F1140A0");
+        RequireClamp(methods.Prone + 0x58);
+        RequireBytes(methods.Prone + 0x5D, "F20F10308B40080F28FE0FC6FF5589442448F20F11742440EB0CF30F107C2444F30F10742440");
+
+        // Mounted uses RBP-69h (RSP+30h) and RSP+108h respectively.
+        RequireBytes(methods.Mounted, "40555357488D6C24B94881ECE0000000");
+        RequireBytes(methods.Mounted + 0x17, "410FB6F8488BD948895597");
+        RequireBytes(methods.Mounted + 0x1BB, "4C8D45A7F30F104597488D4DB70F14C14533C9488BD3F20F1145A7F30F1175AF");
+        RequireClamp(methods.Mounted + 0x1DB);
+        RequireBytes(methods.Mounted + 0x1E0, "F2440F10008B4008450F28D0450FC6D2558945AFF2440F1145A7EB0CF3440F10559BF3440F104597");
+
+        // RecordYaw reads RBX, XMM6 and PreviousRotation.x at RSP+D8h.
+        RequireBytes(methods.SetRotation, "40534881ECB0000000");
+        RequireBytes(methods.SetRotation + 0x10, "488BD90F29B424A000000066480F6EF2");
+        RequireBytes(methods.SetRotation + 0x1C6, "48898424D8000000");
+        RequireBytes(methods.SetRotation + 0x1D7, "F30F108424C00000004533C0F30F5C8424D8000000488BCF0F5AC8");
+
         for (int i = 0; i < sites.Length; ++i)
         {
             var site = sites[i];
@@ -236,7 +275,7 @@ internal static unsafe class Native48982
 
     internal static void Install()
     {
-        NativeMethods methods = null;
+        NativeMethods? methods = null;
         using var process = Process.GetCurrentProcess();
         foreach (ProcessModule module in process.Modules)
         {
@@ -269,7 +308,6 @@ internal static unsafe class Native48982
             assembler.Assemble(new StreamCodeWriter(code), (ulong)site.Fragment.BaseAddress);
             if (code.Length > site.Fragment.Size) throw new InvalidOperationException("Native fragment exceeds its allocation.");
             system.PatchData(PatchTargetKind.Executable, site.Fragment.BaseAddress, code.ToArray(), default);
-            site.Jump = new byte[site.Expected.Length];
             Array.Fill(site.Jump, (byte)0x90);
             site.Jump[0] = site.Call ? (byte)0xE8 : (byte)0xE9;
             BitConverter.TryWriteBytes(site.Jump.AsSpan(1), checked((int)(site.Fragment.BaseAddress - address - 5)));
@@ -299,7 +337,7 @@ internal static unsafe class Native48982
         UpdateSettings(null, EventArgs.Empty);
     }
 
-    private static void UpdateSettings(object sender, EventArgs args)
+    private static void UpdateSettings(object? sender, EventArgs args)
     {
         // Config changes can arrive on different threads. Only writers take this lock.
         lock (Storage)

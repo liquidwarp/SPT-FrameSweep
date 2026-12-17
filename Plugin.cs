@@ -10,10 +10,11 @@ namespace Liquidwarp.FrameSweep;
 [BepInDependency("com.sptushonka.custom", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class Plugin : BasePlugin
 {
-    internal static ConfigEntry<int> ReferenceFps;
-    internal static ConfigEntry<bool> SprintTurning, AdsTurning, SprintSpeed, AdsOverswing;
+    // Load binds every setting and the logger before installing any native callbacks.
+    internal static ConfigEntry<int> ReferenceFps = null!;
+    internal static ConfigEntry<bool> SprintTurning = null!, AdsTurning = null!, SprintSpeed = null!, AdsOverswing = null!;
 
-    private static ManualLogSource _log;
+    private static ManualLogSource _log = null!;
     private static bool _reportedInteropError;
     internal static void ReportInteropError(Exception ex)
     {

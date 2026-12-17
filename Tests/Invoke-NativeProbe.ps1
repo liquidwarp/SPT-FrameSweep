@@ -32,22 +32,7 @@ $inputs = @(
     }
     'BepInEx\core','BepInEx\interop','BepInEx\patchers','BepInEx\plugins\sptushonka','BepInEx\config\BepInEx.cfg'
 )
-function Get-ProbeFingerprint([string]$sourcePath, [string]$root, [string[]]$relativePaths) {
-    $hash = [Security.Cryptography.IncrementalHash]::CreateHash('SHA256')
-    try {
-        $hash.AppendData([Text.Encoding]::UTF8.GetBytes($sourcePath + [char]0))
-        foreach ($relative in $relativePaths) {
-            $item = Get-Item -LiteralPath (Join-Path $root $relative)
-            $files = if ($item.PSIsContainer) { Get-ChildItem -LiteralPath $item.FullName -File -Recurse -Force | Sort-Object FullName } else { $item }
-            foreach ($file in $files) {
-                $path = [IO.Path]::GetRelativePath($root, $file.FullName)
-                $hash.AppendData([Text.Encoding]::UTF8.GetBytes($path + [char]0))
-                $hash.AppendData([Convert]::FromHexString((Get-FileHash -LiteralPath $file.FullName).Hash))
-            }
-        }
-        return [Convert]::ToHexString($hash.GetHashAndReset())
-    } finally { $hash.Dispose() }
-}
+. "$PSScriptRoot\ProbeInputs.ps1"
 
 $sourceId = Get-ProbeFingerprint $source $source $inputs
 $copy = "$project\obj\probe-48982-$sourceId"
@@ -55,28 +40,16 @@ $plugins = "$copy\BepInEx\plugins"
 $null = New-Item -ItemType Directory -Path $copy -Force
 Write-Host "Disposable client: $copy"
 function Invoke-Probe {
-    $ready = Join-Path $copy 'inputs.complete'
-    if (!(Test-Path -LiteralPath $ready)) {
-        foreach ($relative in $inputs) {
-            $parent = Split-Path (Join-Path $copy $relative)
-            $null = New-Item -ItemType Directory -Path $parent -Force
-            Copy-Item -LiteralPath (Join-Path $source $relative) -Destination $parent -Recurse -Force
-        }
-        if ((Get-ProbeFingerprint $source $copy $inputs) -cne $sourceId) {
-            throw 'Probe inputs changed during the copy. Run the probe again against the updated source.'
-        }
-        [IO.File]::WriteAllText($ready, $source)
-    }
-    (Get-Content -Raw -LiteralPath "$source\BepInEx\config\BepInEx.cfg").Replace('UpdateInteropAssemblies = true', 'UpdateInteropAssemblies = false') |
-        Set-Content -LiteralPath "$copy\BepInEx\config\BepInEx.cfg"
+    Copy-ProbeInputs $source $copy $inputs $sourceId
     Copy-Item -LiteralPath $dll,(Join-Path (Split-Path $dll) 'FrameSweep.Native.dll') -Destination $plugins -Force
 
     $sdk = (dotnet --list-sdks | Select-Object -Last 1) -replace '^([^ ]+) \[([^\]]+)\]$', '$2\$1'
     $ref = (Get-Item "$env:ProgramFiles\dotnet\packs\Microsoft.NETCore.App.Ref\10.*\ref\net10.0" | Select-Object -Last 1).FullName
     $refs = @(Get-ChildItem -LiteralPath $ref -Filter '*.dll' | ForEach-Object { "/reference:$($_.FullName)" })
     foreach ($name in 'BepInEx.Core','BepInEx.Unity.IL2CPP','0Harmony','Il2CppInterop.Runtime') { $refs += "/reference:$copy\BepInEx\core\$name.dll" }
+    $refs += "/reference:$plugins\sptushonka\SPTushonka.Reflection.dll"
     foreach ($name in 'UnityEngine.CoreModule','UnityEngine','Il2Cppmscorlib','Assembly-CSharp','Assembly-CSharp-firstpass','Comfort','BSG.GameSettings') { $refs += "/reference:$copy\BepInEx\interop\$name.dll" }
-    dotnet "$sdk\Roslyn\bincore\csc.dll" /nologo /nowarn:1701 /nostdlib+ /target:library "/out:$plugins\NativeProbe.dll" @refs "/reference:$dll" "$PSScriptRoot\NativeProbe.cs" "$PSScriptRoot\FrameReplay.cs"
+    dotnet "$sdk\Roslyn\bincore\csc.dll" /nologo /nowarn:1701 /nullable:enable /nostdlib+ /target:library "/out:$plugins\NativeProbe.dll" @refs "/reference:$dll" "$PSScriptRoot\NativeProbe.cs" "$PSScriptRoot\FrameReplay.cs"
     if ($LASTEXITCODE) { throw 'Could not compile the native client probe' }
     if ($PrepareOnly) { return }
 

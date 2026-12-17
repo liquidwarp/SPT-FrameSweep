@@ -2,6 +2,7 @@
 using System;
 using System.IO;
 using System.Diagnostics;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using BepInEx;
 using BepInEx.Configuration;
@@ -19,6 +20,7 @@ using Il2CppInterop.Runtime;
 using Il2CppInterop.Runtime.InteropTypes;
 using Il2CppInterop.Runtime.InteropTypes.Arrays;
 using Il2CppInterop.Runtime.Runtime;
+using SPTushonka.Reflection.Patching;
 using UnityEngine;
 
 namespace Liquidwarp.FrameSweep.Tests;
@@ -27,12 +29,12 @@ namespace Liquidwarp.FrameSweep.Tests;
 [BepInDependency("net.liquidwarp.framesweep", BepInDependency.DependencyFlags.SoftDependency)]
 public sealed class NativeProbe : BasePlugin
 {
-    private static readonly Harmony Fixture = new("net.liquidwarp.framesweep.nativeprobe");
-    private static MovementState _state;
-    private static MovementState _nestedState;
+    // The fixture sets each state before driving its corresponding rotation hook.
+    private static MovementState _state = null!;
+    private static MovementState _nestedState = null!;
     private static float _angle;
     private static bool _measuring, _ignoreClamp;
-    private static ProceduralWeaponAnimation _camera;
+    private static ProceduralWeaponAnimation _camera = null!; // Created in Load before TestSway runs.
 
     public override void Load()
     {
@@ -80,7 +82,7 @@ public sealed class NativeProbe : BasePlugin
 
     private static void CheckLayoutGuards()
     {
-        var resolver = typeof(Plugin).Assembly.GetType("Liquidwarp.FrameSweep.NativeMethods", true);
+        var resolver = typeof(Plugin).Assembly.GetType("Liquidwarp.FrameSweep.NativeMethods", throwOnError: true)!;
         void Reject(string check, params object[] args)
         {
             var method = AccessTools.Method(resolver, check).MakeGenericMethod(typeof(Player));
@@ -94,8 +96,8 @@ public sealed class NativeProbe : BasePlugin
 
     private static void CheckOriginalSites()
     {
-        var adapters = typeof(Plugin).Assembly.GetType("Liquidwarp.FrameSweep.Native48982", true);
-        var sites = (Array)AccessTools.Field(adapters, "Sites").GetValue(null);
+        var adapters = typeof(Plugin).Assembly.GetType("Liquidwarp.FrameSweep.Native48982", throwOnError: true)!;
+        var sites = ReadField<Array>(adapters, "Sites");
         if (sites.Length == 0) throw new InvalidOperationException("No native sites were resolved.");
         using var process = Process.GetCurrentProcess();
         foreach (ProcessModule module in process.Modules)
@@ -103,8 +105,9 @@ public sealed class NativeProbe : BasePlugin
             if (!string.Equals(module.ModuleName, "GameAssembly.dll", StringComparison.OrdinalIgnoreCase)) continue;
             foreach (var site in sites)
             {
-                int rva = (int)AccessTools.Property(site.GetType(), "Rva").GetValue(site);
-                var expected = (byte[])AccessTools.Field(site.GetType(), "Expected").GetValue(site);
+                if (site is null || AccessTools.Property(site.GetType(), "Rva")?.GetValue(site) is not int rva)
+                    throw new InvalidOperationException("Missing native site address.");
+                var expected = ReadField<byte[]>(site.GetType(), "Expected", site);
                 var actual = new byte[expected.Length];
                 Marshal.Copy(module.BaseAddress + rva, actual, 0, actual.Length);
                 if (!actual.AsSpan().SequenceEqual(expected))
@@ -118,8 +121,12 @@ public sealed class NativeProbe : BasePlugin
     private static T Bare<T>() where T : Il2CppObjectBase =>
         Il2CppObjectPool.Get<T>(IL2CPP.il2cpp_object_new(Il2CppClassPointerStore<T>.NativeClassPtr));
 
+    private static T ReadField<T>(Type type, string name, object? instance = null) where T : notnull =>
+        AccessTools.Field(type, name)?.GetValue(instance) is T value ? value
+            : throw new InvalidOperationException($"Expected {type.Name}.{name} to contain a {typeof(T).Name}.");
+
     internal static void Set(string name, bool value) =>
-        ((ConfigEntry<bool>)AccessTools.Field(typeof(Plugin), name).GetValue(null)).Value = value;
+        ReadField<ConfigEntry<bool>>(typeof(Plugin), name).Value = value;
 
     internal static void Check(float value, float expected, string label)
     {
@@ -127,30 +134,55 @@ public sealed class NativeProbe : BasePlugin
             throw new InvalidOperationException($"{label}: expected {expected}, got {value}");
     }
 
-    private static void Hook(Type type, string name, string prefix) =>
-        Fixture.Patch(AccessTools.Method(type, name),
-            prefix: new HarmonyMethod(typeof(NativeProbe), prefix) { priority = Priority.Last - 10 });
+    // Enable each fixture hook only when its dependencies have been initialized.
+    private sealed class Skip(Type type, string name) : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod() => AccessTools.Method(type, name);
 
-    private static bool UnitGain(ref float __result) { __result = 1; return false; }
-    private static bool Swipe(Vector2 deltaRotation, bool ignoreClamp)
-    {
-        _state.Rotate(deltaRotation, ignoreClamp || _ignoreClamp);
-        return false;
+        [PatchPrefix, HarmonyPriority(Priority.Last - 10)]
+        private static bool Prefix() => false;
     }
-    private static bool Capture(MovementContext __instance, Vector2 value)
+
+    private sealed class UnitGain(Type type, string name) : ModulePatch
     {
-        if (!_measuring) return true;
-        _angle = value.magnitude;
-        return false;
+        protected override MethodBase GetTargetMethod() => AccessTools.Method(type, name);
+
+        [PatchPrefix, HarmonyPriority(Priority.Last - 10)]
+        private static bool Prefix(ref float __result) { __result = 1; return false; }
+    }
+
+    private sealed class Swipe : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(Player), nameof(Player.Rotate));
+
+        [PatchPrefix, HarmonyPriority(Priority.Last - 10)]
+        private static bool Prefix(Vector2 deltaRotation, bool ignoreClamp)
+        {
+            _state.Rotate(deltaRotation, ignoreClamp || _ignoreClamp);
+            return false;
+        }
+    }
+
+    private sealed class Capture : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod() => AccessTools.PropertySetter(typeof(MovementContext), nameof(MovementContext.Rotation));
+
+        [PatchPrefix, HarmonyPriority(Priority.Last - 10)]
+        private static bool Prefix(Vector2 value)
+        {
+            if (!_measuring) return true;
+            _angle = value.magnitude;
+            return false;
+        }
     }
 
     private static void TestTurns(Player player, MovementContext context)
     {
-        Hook(typeof(Player), nameof(Player.GetRotationMultiplier), nameof(UnitGain));
-        Hook(typeof(Player), nameof(Player.Look), nameof(Skip));
-        Hook(typeof(Player), nameof(Player.Move), nameof(Skip));
-        Hook(typeof(Player), nameof(Player.Rotate), nameof(Swipe));
-        Hook(typeof(MovementContext), "set_Rotation", nameof(Capture));
+        new UnitGain(typeof(Player), nameof(Player.GetRotationMultiplier)).Enable();
+        new Skip(typeof(Player), nameof(Player.Look)).Enable();
+        new Skip(typeof(Player), nameof(Player.Move)).Enable();
+        new Swipe().Enable();
+        new Capture().Enable();
         _measuring = true;
         _state = Bare<SprintPlayerState>();
         _state.MovementContext = context;
@@ -186,9 +218,7 @@ public sealed class NativeProbe : BasePlugin
         proneContext._yawLimit = new Vector2(-360, 360);
         proneContext._playerTransform = new BifacialTransform();
         player._MovementContext_k__BackingField = proneContext;
-        var collision = AccessTools.Method(typeof(MovementContext), "IsAbleToRotateProne", new[] {
-            typeof(Vector3), typeof(float), typeof(Quaternion), typeof(Transform), typeof(ECantRotate).MakeByRefType() });
-        Fixture.Patch(collision, prefix: new HarmonyMethod(typeof(NativeProbe), nameof(BlockYaw)));
+        new BlockYaw().Enable();
         _state = Bare<PronePlayerState>();
         _state.MovementContext = proneContext;
         _state.RotationSpeedClamp = 5;
@@ -214,7 +244,7 @@ public sealed class NativeProbe : BasePlugin
         mounted.MovementContext = context;
         mounted.RotationSpeedClamp = 5;
         mounted.StateSensitivity = 1;
-        Hook(typeof(MovementContext), nameof(MovementContext.UpdateDeltaAngle), nameof(Skip));
+        new Skip(typeof(MovementContext), nameof(MovementContext.UpdateDeltaAngle)).Enable();
         _state = mounted;
         input.TranslateAxes(ref axes);
         Check(_angle, Mathf.Min(1000, 5 * 60 * Time.deltaTime), "mounted pitch cap");
@@ -234,13 +264,19 @@ public sealed class NativeProbe : BasePlugin
         context.Rotation = Vector2.zero;
         _measuring = false;
     }
-    private static bool BlockYaw(ref bool __result)
+    private sealed class BlockYaw : ModulePatch
     {
-        _nestedState.Rotate(Vector2.zero);
-        __result = false;
-        return false;
+        protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(MovementContext), "IsAbleToRotateProne", new[] {
+            typeof(Vector3), typeof(float), typeof(Quaternion), typeof(Transform), typeof(ECantRotate).MakeByRefType() });
+
+        [PatchPrefix]
+        private static bool Prefix(ref bool __result)
+        {
+            _nestedState.Rotate(Vector2.zero);
+            __result = false;
+            return false;
+        }
     }
-    private static bool Skip() => false;
     private static void TestSprint(Player player, MovementContext context)
     {
         var globals = Bare<GlobalConfiguration>();
@@ -248,7 +284,7 @@ public sealed class NativeProbe : BasePlugin
         Singleton<GlobalConfiguration>.Create(globals);
         player.Physical = Bare<PhysicalBase>();
         player.PlayerAnimator = Bare<PlayerAnimator>();
-        Hook(typeof(PlayerAnimator), "SetCharacterSprintSpeed", nameof(Skip));
+        new Skip(typeof(PlayerAnimator), "SetCharacterSprintSpeed").Enable();
         EFTHardSettings.Instance.sprintSpeedInertiaCurve = AnimationCurve.Linear(0, 0.8f, 4, 0.4f);
         context.StateSprintSpeedLimit = context.SprintingSpeedPerkMultiplier = 1;
         context._averageRotationX = new MovingAverage(4);
@@ -268,10 +304,10 @@ public sealed class NativeProbe : BasePlugin
 
     private static double RecordedAverage()
     {
-        var type = typeof(Plugin).Assembly.GetType("Liquidwarp.FrameSweep.Native48982", true);
-        var storage = (Array)AccessTools.Field(type, "Storage").GetValue(null);
-        var data = storage.GetValue(0);
-        return (double)AccessTools.Field(data.GetType(), "CorrectedAverage").GetValue(data);
+        var type = typeof(Plugin).Assembly.GetType("Liquidwarp.FrameSweep.Native48982", throwOnError: true)!;
+        var storage = ReadField<Array>(type, "Storage");
+        var data = storage.GetValue(0) ?? throw new InvalidOperationException("Missing turn history storage.");
+        return ReadField<double>(data.GetType(), "CorrectedAverage", data);
     }
 
     private static void TestYawWrites(MovementContext context)
@@ -292,7 +328,7 @@ public sealed class NativeProbe : BasePlugin
         context.Rotation = new Vector2(60, 0);
         Check((float)(RecordedAverage() * 1000), -10, "non-local yaw stays out of local history");
         player.IsYourPlayer = true;
-        var fps = (ConfigEntry<int>)AccessTools.Field(typeof(Plugin), "ReferenceFps").GetValue(null);
+        var fps = ReadField<ConfigEntry<int>>(typeof(Plugin), "ReferenceFps");
         int saved = fps.Value;
         try
         {
@@ -309,7 +345,7 @@ public sealed class NativeProbe : BasePlugin
         var settings = Bare<SettingsManager>();
         settings.Game = Bare<SettingsManager.SettingsWithController<GameSettingsGroup, GameSettingsController>>();
         settings.Game.Settings = Bare<GameSettingsGroup>();
-        settings.Game.Settings.HeadBobbing = new EquatableGameSetting<float>("HeadBobbing", 0f, (Il2CppSystem.Func<float, float>)null);
+        settings.Game.Settings.HeadBobbing = new EquatableGameSetting<float>("HeadBobbing", 0f, (Il2CppSystem.Func<float, float>?)null);
         Singleton<SettingsManager>.Create(settings);
         var world = root.AddComponent<ClientLocalGameWorld>();
         world.MainPlayer = player;
@@ -336,9 +372,9 @@ public sealed class NativeProbe : BasePlugin
         recoil.WeaponRecoil = new WeaponRecoil(false);
         recoil.WeaponRecoil.Values = new Il2CppReferenceArray<WeaponRecoilValue>(0);
         _camera.Shootingg._currentRecoilEffect = recoil;
-        Hook(typeof(ProceduralWeaponAnimation), "AddHandRecoilRotateToCamera", nameof(Skip));
-        Hook(typeof(OldRecoilShotEffect), "GetCameraRotationRecoil", nameof(ZeroVector));
-        Hook(typeof(ProceduralWeaponAnimation), "get_AimingLerpSpeed", nameof(UnitGain));
+        new Skip(typeof(ProceduralWeaponAnimation), "AddHandRecoilRotateToCamera").Enable();
+        new ZeroVector().Enable();
+        new UnitGain(typeof(ProceduralWeaponAnimation), "get_AimingLerpSpeed").Enable();
         _camera._strategy = new FirstPersonStrategy();
         _camera._pointOfView = EPointOfView.FirstPerson;
         _camera._isAiming = true;
@@ -351,11 +387,11 @@ public sealed class NativeProbe : BasePlugin
         _camera._aimSwayBlender = blend;
         _camera.MotionReact = Bare<MotionEffector>();
         _camera.Mask = 0;
-        Hook(typeof(TurnAwayEffector), "Process", nameof(Skip));
+        new Skip(typeof(TurnAwayEffector), "Process").Enable();
         foreach (var type in new[] { typeof(FirstPersonStrategy), typeof(MountingStrategy), typeof(StationaryStrategy) })
         {
-            Hook(type, "ApplyTransformations", nameof(Skip));
-            if (type == typeof(FirstPersonStrategy)) Hook(type, "ApplyCameraTransformations", nameof(Skip));
+            new Skip(type, "ApplyTransformations").Enable();
+            if (type == typeof(FirstPersonStrategy)) new Skip(type, "ApplyCameraTransformations").Enable();
         }
         Set("AdsOverswing", false);
         foreach (Action<float> step in new Action<float>[] { _camera.LerpCamera, _camera.MountedWeaponCamera })
@@ -412,7 +448,7 @@ public sealed class NativeProbe : BasePlugin
         _camera.AimSwayMin = _camera.AimSwayMax = Vector3.right;
         _camera._aimSwayStrength = 1;
         foreach (string name in new[] { "OnAimOrPoseChanged", "AlignArcTrajectoryToCollimator",
-            "AlignIronSight", "RestoreIronSightAlignment" }) Hook(typeof(ProceduralWeaponAnimation), name, nameof(Skip));
+            "AlignIronSight", "RestoreIronSightAlignment" }) new Skip(typeof(ProceduralWeaponAnimation), name).Enable();
         spring._pVel = Vector3.zero;
         _camera.IsAiming = true;
         _camera.LerpCamera(1f / 60);
@@ -482,5 +518,11 @@ public sealed class NativeProbe : BasePlugin
         _measuring = false;
     }
 
-    private static bool ZeroVector(ref Vector3 __result) { __result = Vector3.zero; return false; }
+    private sealed class ZeroVector : ModulePatch
+    {
+        protected override MethodBase GetTargetMethod() => AccessTools.Method(typeof(OldRecoilShotEffect), "GetCameraRotationRecoil");
+
+        [PatchPrefix, HarmonyPriority(Priority.Last - 10)]
+        private static bool Prefix(ref Vector3 __result) { __result = Vector3.zero; return false; }
+    }
 }

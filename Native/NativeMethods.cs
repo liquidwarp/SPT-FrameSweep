@@ -84,7 +84,7 @@ internal sealed unsafe class NativeMethods
         // 1.6.19 returns VirtualInvokeData* and renamed the count to VTableCount.
         var layout = typeof(INativeClassStruct);
         var count = layout.GetProperty("VTableCount", BindingFlags.Public | BindingFlags.Instance | BindingFlags.IgnoreCase);
-        object table = layout.GetProperty("VTable")?.GetValue(type);
+        object? table = layout.GetProperty("VTable")?.GetValue(type);
         nint start = table is nint ptr ? ptr : table is Pointer ? (nint)Pointer.Unbox(table) : 0;
         if (count?.GetValue(type) is not ushort length || method.Slot >= length ||
             start - klass + method.Slot * 2 * sizeof(nint) != offset)
