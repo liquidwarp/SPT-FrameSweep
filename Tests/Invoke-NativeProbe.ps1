@@ -78,10 +78,13 @@ function Invoke-Probe {
             }
         }
     }
+    Write-Host 'FrameSweep installed before Harmony turn hooks'
     Invoke-ProbeClient
+    Write-Host 'FrameSweep installed with Harmony turn hooks already active'
+    Invoke-ProbeClient -HarmonyFirst
 }
 
-function Invoke-ProbeClient([switch]$ExpectVersionMismatch, [switch]$Baseline) {
+function Invoke-ProbeClient([switch]$ExpectVersionMismatch, [switch]$Baseline, [switch]$HarmonyFirst) {
     $report = "$copy\probe.txt"
     $startupLog = "$copy\tushonka.log"
     $loaderLog = "$copy\BepInEx\LogOutput.log"
@@ -91,6 +94,7 @@ function Invoke-ProbeClient([switch]$ExpectVersionMismatch, [switch]$Baseline) {
     [IO.File]::WriteAllText("$copy\unity.log", '')
     $arguments = @('-batchmode','-nographics','-framesweep-probe','-logFile','unity.log')
     if ($Baseline) { $arguments += '-framesweep-baseline' }
+    if ($HarmonyFirst) { $arguments += '-framesweep-harmony-first' }
     if ($ExpectVersionMismatch) { $arguments += '-framesweep-expect-version-mismatch' }
     $client = Start-Process "$copy\EscapeFromTarkov.exe" -WorkingDirectory $copy -WindowStyle Hidden -PassThru -ArgumentList $arguments
     try {

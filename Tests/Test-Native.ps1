@@ -29,13 +29,13 @@ $pe = [System.Reflection.PortableExecutable.PEReader]::new($file)
 try {
     $sites = $createSites.Invoke($null, @($methods))
     if ($sites.Count -ne 17) { throw 'Unexpected number of native replacement sites' }
-    $validate.Invoke($null, @($pe,$methods,$sites))
+    $validate.Invoke($null, @($pe,$pe,$methods,$sites))
     foreach ($site in $sites) {
         # Simulate a one-byte mismatch at each site without modifying the game file.
         $expected = $site.GetType().GetField('Expected', $flags).GetValue($site)
         $expected[-1] = $expected[-1] -bxor 1
         try {
-            $validate.Invoke($null, @($pe,$methods,$sites))
+            $validate.Invoke($null, @($pe,$pe,$methods,$sites))
             throw ('Accepted changed instructions at RVA {0:X}' -f $site.Rva)
         } catch {
             $failure = $_.Exception.GetBaseException()
@@ -61,12 +61,12 @@ try {
     }
     'PASS  native replacement sites, individual mismatch rejection and original call targets'
 
-    # Alter only a private copy of the PE. None of these bytes is overwritten by a detour.
+    # Use a private PE copy to vary the simulated live image and disk independently.
     $bytes = [IO.File]::ReadAllBytes($dll)
     foreach ($case in @(
         # RVA of guarded sequence, changed byte offset, XOR mask
         @(0x8ABFD8, 0, 1), @(0x8ABFD8, 1, 1), @(0xECD55B, 0, 1), @(0xECD55B, 1, 1),
-        @(0x8ABF80, 7, 16), @(0x8ABF80, 0x23, 4), @(0x8ABFDD, 0x25, 4),
+        @(0x8ABF80, 7, 16), @(0x8ABF8F, 0x14, 4), @(0x8ABFDD, 0x25, 4),
         @(0xECD380, 0xC, 16), @(0xECD397, 10, 4), @(0xECD560, 0x27, 4),
         @(0x884F70, 5, 16), @(0x885136, 4, 16), @(0x885147, 0x11, 16)
     )) {
@@ -76,13 +76,20 @@ try {
         $offset = $section.PointerToRawData + $rva - $section.VirtualAddress + $delta
         $bytes[$offset] = $bytes[$offset] -bxor $mask
         $changed = [System.Reflection.PortableExecutable.PEReader]::new([IO.MemoryStream]::new($bytes))
+        $prologue = $rva -in $layout.Prone,$layout.Mounted,$layout.SetRotation
         try {
-            $validate.Invoke($null, @($changed,$methods,$sites))
+            if ($prologue) {
+                # A live entry hook is allowed, a different original stack layout is not.
+                $validate.Invoke($null, @($pe,$changed,$methods,$sites))
+            } else {
+                $validate.Invoke($null, @($changed,$pe,$methods,$sites))
+            }
             throw ('Accepted changed instruction at RVA {0:X}' -f ($rva + $delta))
         } catch {
             $failure = $_.Exception.GetBaseException()
             if ($failure -isnot [NotSupportedException] -or
                 !$failure.Message.Contains(('RVA {0:X}' -f $rva))) { throw }
+            if ($prologue) { $validate.Invoke($null, @($changed,$pe,$methods,$sites)) }
         } finally {
             $changed.Dispose()
             $bytes[$offset] = $bytes[$offset] -bxor $mask

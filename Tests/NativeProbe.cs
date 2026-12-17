@@ -176,13 +176,43 @@ public sealed class NativeProbe : BasePlugin
         }
     }
 
+    private sealed class ObserveRotate(Type state) : ModulePatch
+    {
+        internal static bool Prone, Mounted;
+        protected override MethodBase GetTargetMethod() => AccessTools.DeclaredMethod(state, "Rotate");
+
+        [PatchPostfix]
+        private static void Postfix(MovementState __instance)
+        {
+            if (__instance.TryCast<PronePlayerState>() != null) Prone = true;
+            if (__instance.TryCast<IdleWeaponMountingState>() != null) Mounted = true;
+        }
+    }
+
+    private static void InstallTurnHooks()
+    {
+        // BepInEx loads this fixture after FrameSweep. For the reverse order,
+        // remove its sites before installing any hooks, then run the real installer again.
+        bool first = Array.IndexOf(Environment.GetCommandLineArgs(), "-framesweep-harmony-first") >= 0;
+        var adapters = typeof(Plugin).Assembly.GetType("Liquidwarp.FrameSweep.Native48982", throwOnError: true)!;
+        if (first)
+        {
+            AccessTools.Method(adapters, "Restore").Invoke(null, null);
+            CheckOriginalSites();
+        }
+        new Capture().Enable();
+        new ObserveRotate(typeof(PronePlayerState)).Enable();
+        new ObserveRotate(typeof(IdleWeaponMountingState)).Enable();
+        if (first) AccessTools.Method(adapters, "Install").Invoke(null, null);
+    }
+
     private static void TestTurns(Player player, MovementContext context)
     {
+        InstallTurnHooks();
         new UnitGain(typeof(Player), nameof(Player.GetRotationMultiplier)).Enable();
         new Skip(typeof(Player), nameof(Player.Look)).Enable();
         new Skip(typeof(Player), nameof(Player.Move)).Enable();
         new Swipe().Enable();
-        new Capture().Enable();
         _measuring = true;
         _state = Bare<SprintPlayerState>();
         _state.MovementContext = context;
@@ -261,6 +291,8 @@ public sealed class NativeProbe : BasePlugin
         Set("AdsTurning", false);
         input.TranslateAxes(ref axes);
         Check(_angle, 5, "disabled ADS cap");
+        if (!ObserveRotate.Prone || !ObserveRotate.Mounted)
+            throw new InvalidOperationException("Missing prone or mounted Harmony postfix.");
         context.Rotation = Vector2.zero;
         _measuring = false;
     }

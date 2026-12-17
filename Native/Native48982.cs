@@ -194,15 +194,16 @@ internal static unsafe class Native48982
         a.jmp(resume);
     }
 
-    // Check the loaded bytes, including any changes made by earlier plugins.
-    // The offline suite runs the same checks on a file-backed PEReader.
-    private static void Validate(PEReader image, NativeMethods methods, Site[] sites)
+    // Harmony can detour method entries before we load. Check only the prologues
+    // on disk. Every replacement site and other guard still uses live code.
+    private static void Validate(PEReader live, PEReader disk, NativeMethods methods, Site[] sites)
     {
-        if (image.PEHeaders.CoffHeader.Machine != Machine.Amd64)
+        if (live.PEHeaders.CoffHeader.Machine != Machine.Amd64 || disk.PEHeaders.CoffHeader.Machine != Machine.Amd64)
             throw new NotSupportedException("FrameSweep requires a Windows x64 GameAssembly.dll.");
 
-        ReadOnlySpan<byte> RequireCode(int rva, int length = 1)
+        ReadOnlySpan<byte> RequireCode(int rva, int length = 1, bool prologue = false)
         {
+            var image = prologue ? disk : live;
             int index = image.PEHeaders.GetContainingSectionIndex(rva);
             var block = image.GetSectionData(rva);
             const SectionCharacteristics code = SectionCharacteristics.MemRead | SectionCharacteristics.MemExecute;
@@ -213,10 +214,10 @@ internal static unsafe class Native48982
             return new ReadOnlySpan<byte>(block.Pointer, length);
         }
 
-        void RequireBytes(int rva, string hex)
+        void RequireBytes(int rva, string hex, bool prologue = false)
         {
             var bytes = Convert.FromHexString(hex);
-            if (!RequireCode(rva, bytes.Length).SequenceEqual(bytes))
+            if (!RequireCode(rva, bytes.Length, prologue).SequenceEqual(bytes))
                 throw new NotSupportedException($"FrameSweep's adapter layout at RVA {rva:X} has changed.");
         }
 
@@ -230,20 +231,21 @@ internal static unsafe class Native48982
         // The collision adapters bypass the entire clamp branch. Check the stack frame,
         // input stores, skipped instructions and both reloads at the resume point.
         // Prone uses RSP+40h for input and RSP+B8h for the second argument's home slot.
-        RequireBytes(methods.Prone, "488BC4534881ECA00000000F2970E8488BD90F2978D8440F2940C8450F57C04889542440C7401800000000");
+        RequireBytes(methods.Prone, "488BC4534881ECA00000000F2970E8", prologue: true);
+        RequireBytes(methods.Prone + 0xF, "488BD90F2978D8440F2940C8450F57C04889542440C7401800000000");
         RequireBytes(methods.Prone + 0x36, "4C8D4098F30F10442440488BD10F14C1488D48A84533C9F20F114098F3440F1140A0");
         RequireClamp(methods.Prone + 0x58);
         RequireBytes(methods.Prone + 0x5D, "F20F10308B40080F28FE0FC6FF5589442448F20F11742440EB0CF30F107C2444F30F10742440");
 
         // Mounted uses RBP-69h (RSP+30h) and RSP+108h respectively.
-        RequireBytes(methods.Mounted, "40555357488D6C24B94881ECE0000000");
+        RequireBytes(methods.Mounted, "40555357488D6C24B94881ECE0000000", prologue: true);
         RequireBytes(methods.Mounted + 0x17, "410FB6F8488BD948895597");
         RequireBytes(methods.Mounted + 0x1BB, "4C8D45A7F30F104597488D4DB70F14C14533C9488BD3F20F1145A7F30F1175AF");
         RequireClamp(methods.Mounted + 0x1DB);
         RequireBytes(methods.Mounted + 0x1E0, "F2440F10008B4008450F28D0450FC6D2558945AFF2440F1145A7EB0CF3440F10559BF3440F104597");
 
         // RecordYaw reads RBX, XMM6 and PreviousRotation.x at RSP+D8h.
-        RequireBytes(methods.SetRotation, "40534881ECB0000000");
+        RequireBytes(methods.SetRotation, "40534881ECB0000000", prologue: true);
         RequireBytes(methods.SetRotation + 0x10, "488BD90F29B424A000000066480F6EF2");
         RequireBytes(methods.SetRotation + 0x1C6, "48898424D8000000");
         RequireBytes(methods.SetRotation + 0x1D7, "F30F108424C00000004533C0F30F5C8424D8000000488BCF0F5AC8");
@@ -282,7 +284,8 @@ internal static unsafe class Native48982
                 using var image = new PEReader((byte*)module.BaseAddress, module.ModuleMemorySize, isLoadedImage: true);
                 methods = NativeMethods.Resolve(module.BaseAddress);
                 Sites = CreateSites(methods);
-                Validate(image, methods, Sites);
+                using var disk = new PEReader(File.OpenRead(module.FileName));
+                Validate(image, disk, methods, Sites);
                 _image = module.BaseAddress;
                 break;
             }
