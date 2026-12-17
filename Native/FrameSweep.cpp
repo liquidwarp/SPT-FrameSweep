@@ -61,9 +61,10 @@ static void* budgetOwner;
 static int budgetFrame = -1;
 static float remaining;
 
-EXPORT void FrameSweep_Initialize_v4(const Bindings* bindings) {
+EXPORT void FrameSweep_Initialize_v5(const Bindings* bindings) {
     game = *bindings;
     gameThread = GetCurrentThreadId();
+    GetCurrentThreadStackLimits(&game.inputs->stackLow, &game.inputs->stackHigh);
 }
 
 // Called in place of the virtual Player.Rotate call in TranslateAxes.

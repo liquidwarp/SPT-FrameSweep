@@ -28,6 +28,8 @@ public static unsafe class NativeTiming
 
     [StructLayout(LayoutKind.Explicit, Size = 40)] struct Shared
     {
+        [FieldOffset(0)] public nuint StackLow;
+        [FieldOffset(8)] public nuint StackHigh;
         [FieldOffset(16)] public nint Stock;
         [FieldOffset(24)] public double Average;
         [FieldOffset(32)] public int Enabled;
@@ -96,7 +98,7 @@ public static unsafe class NativeTiming
     {
         nint lib = NativeLibrary.Load(path);
         nint Export(string name) => NativeLibrary.GetExport(lib, name);
-        var init = (delegate* unmanaged<nint*, void>)Export("FrameSweep_Initialize_v4");
+        var init = (delegate* unmanaged<nint*, void>)Export("FrameSweep_Initialize_v5");
         var translate = (delegate* unmanaged<nint, Vec2, byte, nint, void>)Export("MouseRotate");
         var samples = (delegate* unmanaged<nint, nint, Timing*, byte, void>)Export("ApplySamples");
         clamp = (delegate* unmanaged<Vec3*, nint, Vec3*, nint, Vec3*>)Export("Clamp");
@@ -119,6 +121,9 @@ public static unsafe class NativeTiming
             (nint)(delegate* unmanaged<nint, int, double*>)&Bind
         };
         init(bindings);
+        nuint stackAddress = (nuint)(&shared);
+        if (shared.StackLow == 0 || stackAddress < shared.StackLow || stackAddress >= shared.StackHigh)
+            throw new Exception("Native initializer did not capture the calling thread's stack bounds.");
         byte* storage = stackalloc byte[0x2000];
         new Span<byte>(storage, 0x2000).Clear();
         state = (nint)storage;

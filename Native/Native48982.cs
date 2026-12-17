@@ -35,9 +35,6 @@ internal static unsafe class Native48982
     private static readonly Inputs[] Storage = GC.AllocateArray<Inputs>(1, pinned: true);
     internal static ref Inputs Data => ref Storage[0];
 
-    [DllImport("kernel32.dll")]
-    private static extern void GetCurrentThreadStackLimits(out nuint low, out nuint high);
-
     private sealed class Site(int method, int offset, byte[] expected, Action<Assembler, ulong> emit, bool call, int resumeDelta)
     {
         public int Method { get; } = method;
@@ -328,7 +325,6 @@ internal static unsafe class Native48982
 
     internal static void Enable()
     {
-        GetCurrentThreadStackLimits(out Data.StackLow, out Data.StackHigh);
         Plugin.ReferenceFps.SettingChanged += UpdateSettings;
         Plugin.SprintSpeed.SettingChanged += UpdateSettings;
         Plugin.SprintTurning.SettingChanged += UpdateSettings;

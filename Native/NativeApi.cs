@@ -40,7 +40,7 @@ internal static unsafe class NativeApi
         string folder = Path.GetDirectoryName(typeof(Plugin).Assembly.Location)
             ?? throw new DirectoryNotFoundException("Cannot locate the FrameSweep plugin directory.");
         nint library = NativeLibrary.Load(Path.Combine(folder, "FrameSweep.Native.dll"));
-        if (!NativeLibrary.TryGetExport(library, "FrameSweep_Initialize_v4", out nint initialize))
+        if (!NativeLibrary.TryGetExport(library, "FrameSweep_Initialize_v5", out nint initialize))
         {
             NativeLibrary.Free(library);
             throw new EntryPointNotFoundException("FrameSweep DLL version mismatch. Use the managed and native DLLs from the same build.");
