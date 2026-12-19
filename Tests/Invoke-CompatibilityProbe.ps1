@@ -1,8 +1,14 @@
 #Requires -Version 7.2
-param([string]$SPTPath = 'D:\SPT\4.1 Vanilla')
+param([string]$SPTPath)
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot
+if (-not $PSBoundParameters.ContainsKey('SPTPath')) {
+    $SPTPath = dotnet msbuild "$project\Directory.Build.props" -getProperty:SPTPath
+    if ($LASTEXITCODE -ne 0) { throw "Could not read SPTPath from MSBuild. $SPTPath" }
+}
+if (-not $SPTPath) { throw 'Pass -SPTPath or define SPTPath in SPT.4.1.local.props above the repository.' }
+
 $source = (Resolve-Path -LiteralPath $SPTPath).Path
 & "$project\build.ps1" -SPTPath $source -Test -PackageRelease
 
