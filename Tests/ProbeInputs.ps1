@@ -1,3 +1,24 @@
+function Expand-ProbePackage([string]$archivePath, [string]$buildDir, [string]$plugins) {
+    $names = 'Liquidwarp-FrameSweep.dll','FrameSweep.Native.dll'
+    $archive = [IO.Compression.ZipFile]::OpenRead($archivePath)
+    try {
+        if ($archive.Entries.Count -ne $names.Count) { throw 'Unexpected FrameSweep ZIP entry count.' }
+        foreach ($name in $names) {
+            $entry = $archive.GetEntry("BepInEx/plugins/$name")
+            if (!$entry) { throw "Missing BepInEx/plugins/$name in FrameSweep ZIP." }
+            $built = Get-Item -LiteralPath (Join-Path $buildDir $name)
+            if ($entry.Length -ne $built.Length) { throw "Unexpected size of packaged $name." }
+            $stream = $entry.Open()
+            try { $hash = (Get-FileHash -InputStream $stream).Hash } finally { $stream.Dispose() }
+            if ($hash -cne (Get-FileHash -LiteralPath $built.FullName).Hash) { throw "Stale or damaged packaged $name." }
+        }
+        foreach ($name in $names) {
+            $entry = $archive.GetEntry("BepInEx/plugins/$name")
+            [IO.Compression.ZipFileExtensions]::ExtractToFile($entry, (Join-Path $plugins $name), $true)
+        }
+    } finally { $archive.Dispose() }
+}
+
 function Get-ProbeFingerprint([string]$sourcePath, [string]$root, [string[]]$relativePaths) {
     $hash = [Security.Cryptography.IncrementalHash]::CreateHash('SHA256')
     try {

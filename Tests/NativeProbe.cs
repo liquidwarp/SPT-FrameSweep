@@ -73,6 +73,11 @@ public sealed class NativeProbe : BasePlugin
             File.AppendAllText(report, "PASS sprint curve input and stock average\n");
             TestSway(root, player);
             File.AppendAllText(report, "PASS both camera impulses and fixed spring delivery\n");
+            if (Array.IndexOf(Environment.GetCommandLineArgs(), "-framesweep-baseline") < 0)
+            {
+                TestReferenceFps();
+                File.AppendAllText(report, "PASS live F12 bounds and reference FPS across ADS entries\n");
+            }
             UnityEngine.Object.DontDestroyOnLoad(root);
             FrameReplay.Start(_camera, player, report);
             AddComponent<FrameReplay>();
@@ -519,6 +524,36 @@ public sealed class NativeProbe : BasePlugin
         Check(spring._pVel.x, 1, "camera outside local player");
         world.MainPlayer = player;
     }
+    private static void TestReferenceFps()
+    {
+        var plugin = (Plugin)IL2CPPChainloader.Instance.Plugins["net.liquidwarp.framesweep"].Instance;
+        var fps = (ConfigEntry<int>)plugin.Config["Tuning", "Reference FPS"];
+        Check((int)fps.DefaultValue, 60, "default reference FPS");
+        var saved = fps.Value;
+        var blend = _camera._aimSwayBlender;
+        var spring = new BetterSpring { _dampingRatio = 1 };
+        _camera.HandsContainer.SwaySpring = spring;
+        try
+        {
+            // Replay the same two fixed ticks. Only a new entry may adopt the edited rate.
+            void Advance() => _camera.ProcessEffectors(2f / 60, 2, Vector3.zero, Vector3.zero);
+            fps.Value = 29;
+            Check(fps.Value, 30, "minimum reference FPS");
+            blend._startTime = Time.fixedTime - 0.106f;
+            Advance();
+            Check(spring._pVel.x, 1, "ADS entry at 30 FPS");
+            fps.Value = 145;
+            Check(fps.Value, 144, "maximum reference FPS");
+            Advance();
+            Check(spring._pVel.x, 1, "unchanged rate during ADS");
+            blend._startTime = Time.fixedTime - 0.109f;
+            spring._pVel = Vector3.zero;
+            Advance();
+            Check(spring._pVel.x, 5, "next ADS entry at 144 FPS");
+        }
+        finally { fps.Value = saved; }
+    }
+
     internal static void PrepareFrameSwipes(MovementContext context)
     {
         context.Rotation = Vector2.zero;

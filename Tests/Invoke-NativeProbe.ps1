@@ -17,9 +17,8 @@ if (-not $PSBoundParameters.ContainsKey('SPTPath')) {
 if (-not $SPTPath) { throw 'Pass -SPTPath or define SPTPath in SPT.5.0.local.props above the repository.' }
 
 $source = (Resolve-Path -LiteralPath $SPTPath).Path
-$dll = "$project\bin\Release\net10.0\Liquidwarp-FrameSweep.dll"
-# A relocated client can only supply its method addresses inside Unity.
-& "$project\build.ps1" -SPTPath $source -Test:(-not $LiveOnly)
+$buildDir = "$project\bin\Release\net10.0"
+$archivePath = "$project\obj\probe-package.zip"
 
 # Fingerprint the selected path and every input, including filenames so removals and
 # renames select a fresh client. Profiles, game logs and unrelated plugins are excluded.
@@ -37,11 +36,20 @@ $inputs = @(
 $sourceId = Get-ProbeFingerprint $source $source $inputs
 $copy = "$project\obj\probe-48982-$sourceId"
 $plugins = "$copy\BepInEx\plugins"
+$dll = "$plugins\Liquidwarp-FrameSweep.dll"
 $null = New-Item -ItemType Directory -Path $copy -Force
 Write-Host "Disposable client: $copy"
 function Invoke-Probe {
+    # A relocated client can only supply its method addresses inside Unity.
+    if ($LiveOnly) {
+        & "$project\build.ps1" -SPTPath $source -PackageRelease
+        $archivePath = (dotnet msbuild "$project\Directory.Build.props" -getProperty:ReleaseDir) + '.zip'
+    } else {
+        & "$project\build.ps1" -SPTPath $source -Test
+    }
     Copy-ProbeInputs $source $copy $inputs $sourceId
-    Copy-Item -LiteralPath $dll,(Join-Path (Split-Path $dll) 'FrameSweep.Native.dll') -Destination $plugins -Force
+    Expand-ProbePackage $archivePath $buildDir $plugins
+    Write-Host 'PASS  release ZIP contains exactly the two freshly built plugin DLLs'
 
     $sdk = (dotnet --list-sdks | Select-Object -Last 1) -replace '^([^ ]+) \[([^\]]+)\]$', '$2\$1'
     $ref = (Get-Item "$env:ProgramFiles\dotnet\packs\Microsoft.NETCore.App.Ref\10.*\ref\net10.0" | Select-Object -Last 1).FullName
@@ -60,7 +68,7 @@ function Invoke-Probe {
                 Invoke-ProbeClient -ExpectVersionMismatch
                 Write-Host "PASS  detected ABI version mismatch with $name"
             } finally {
-                Copy-Item -LiteralPath (Join-Path (Split-Path $dll) $name) -Destination $plugins -Force
+                Expand-ProbePackage $archivePath $buildDir $plugins
             }
         }
     }
@@ -73,9 +81,7 @@ function Invoke-Probe {
             Invoke-ProbeClient -Baseline
             Copy-Item -LiteralPath "$copy/probe.txt" -Destination "$copy/probe-baseline.txt" -Force
         } finally {
-            foreach ($name in $names) {
-                Copy-Item -LiteralPath (Join-Path (Split-Path $dll) $name) -Destination $plugins -Force
-            }
+            Expand-ProbePackage $archivePath $buildDir $plugins
         }
     }
     Write-Host 'FrameSweep installed before Harmony turn hooks'

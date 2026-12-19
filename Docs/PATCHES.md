@@ -58,19 +58,23 @@ Run [build.ps1](../build.ps1) from PowerShell 7.6 or later on Windows x64 with t
 
 | Command | Purpose | Requires SPT |
 | --- | --- | --- |
-| `.\build.ps1 -Test` | Checks C++ formatting, runs static analysis, builds the mod and runs all offline tests. | Yes |
+| `.\build.ps1 -Test` | Checks C++ formatting, runs static analysis, builds a test ZIP and runs the offline tests with its extracted DLLs. | Yes |
 | `.\build.ps1 -FormatCpp` | Formats the C++ sources and headers in place. Combine with `-Test` to run the full suite afterward. | No |
 
 The script looks for `clang-format` and `clang-tidy` on `PATH`, then in the VS Code C/C++ extension. Both were verified with LLVM 23.1.1. Only `-FormatCpp` rewrites source files. Pass `-SPTPath <client>` to override the local SPT path for tests. [Formatting rules](../.clang-format) · [Lint checks](../.clang-tidy)
 
 [C++ tests](../Tests/TurnHistoryTests.cpp) exercise the [production turn history](../Native/TurnHistory.h) directly, including fractional windows, direction changes, pauses and long frames. The [DLL tests](../Tests/NativeTiming.cs) call the compiled exports with simulated game callbacks. They check turn budgets and ADS impulses across frame schedules. Each fixed tick must advance the spring once. When a sample falls exactly on a tick boundary, the render call must apply it once.
 
+The [package check](../Tests/ProbeInputs.ps1) requires exactly `Liquidwarp-FrameSweep.dll` and `FrameSweep.Native.dll` under `BepInEx/plugins/` and compares both with the current build by size and SHA-256. `-Test` uses `obj/probe-package.zip`. Adding `-PackageRelease` checks the ZIP in `releases` instead.
+
 The [full offline suite](../Tests/Test-Native.ps1) compares the installed instructions with the 48982 reference layout. The native build and offline suite check the sizes and key field offsets of the 21-pointer binding table and the 40-byte shared inputs. The suite also changes clamp calls and stack operands in memory to exercise rejection and simulates independent method moves.
 
 The [disposable Unity probe](../Tests/Invoke-NativeProbe.ps1) exercises live method resolution, rejection of incorrect offsets and [gameplay fixtures](../Tests/NativeProbe.cs) with the fixes enabled and disabled. Its test-only hooks use SPT's `ModulePatch` as each fixture becomes ready. [Frame replay](../Tests/FrameReplay.cs) checks firearm swipes and spring motion at target rates of 30, 60, 120 and alternating 120/30 FPS, including a stock displacement comparison at 60 FPS.
+
+The probe loads the extracted DLLs and restores them after any baseline or version mismatch run. It changes the live **Tuning → Reference FPS** setting through BepInEx, checks the 60 FPS default and 30–144 bounds, then verifies that the current ADS entry retains 30 FPS and the next entry uses 144 FPS. The original value is restored after the check.
 
 The probe runs the gameplay checks twice. The first run adds a rotation setter prefix and prone and mounted postfixes after FrameSweep installs. The second restores the original sites, enables those hooks and reruns the FrameSweep installer. The offline suite changes the simulated disk and memory images independently to verify that only the prologue checks tolerate live changes.
 
 `Tests\Invoke-NativeProbe.ps1 -PrepareOnly` verifies the copied runtime against the selected installation and compiles the fixture without starting Unity. Every run restores the source configuration in the copy before hashing, refreshes changed or missing inputs, then disables interop regeneration in the copy. If extra files in a tracked folder still cause a mismatch after copying, preparation stops. [Runtime checks](../Tests/ProbeInputs.ps1)
 
-For a client with relocated methods, run `Tests\Invoke-NativeProbe.ps1 -SPTPath <client> -LiveOnly` to skip the offline reference suite and test the addresses resolved by IL2CPP.
+For a client with relocated methods, run `Tests\Invoke-NativeProbe.ps1 -SPTPath <client> -LiveOnly` to skip the offline reference suite and test the addresses resolved by IL2CPP. This mode runs `-PackageRelease` and refreshes the versioned ZIP in `releases`.

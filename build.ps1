@@ -59,17 +59,29 @@ $buildArgs = @(
     "-c", $Configuration
     "-p:SPTPath=$SPTPath"
     "-p:InstallMod=$($InstallMod.IsPresent)"
-    "-p:PackageRelease=$($PackageRelease.IsPresent)"
+    "-p:PackageRelease=$($PackageRelease -or $Test)"
     "-p:TestCpp=$($Test.IsPresent)"
     "-m:1"
     "-p:NuGetAudit=false"
     "-tl:off"
 )
+if ($Test -and !$PackageRelease) {
+    # Use the release targets without cleaning or overwriting a published build.
+    $buildArgs += "-p:ReleaseDir=$PSScriptRoot\obj\probe-package"
+}
 dotnet build @buildArgs
 if ($LASTEXITCODE -ne 0) { throw "dotnet build failed ($LASTEXITCODE)" }
 
 if ($Test) {
-    $clientAssembly = Join-Path $PSScriptRoot "bin\$Configuration\net10.0\Liquidwarp-FrameSweep.dll"
+    . "$PSScriptRoot\Tests\ProbeInputs.ps1"
+    $releaseDir = if ($PackageRelease) {
+        dotnet msbuild "$PSScriptRoot\Directory.Build.props" -getProperty:ReleaseDir
+    } else { "$PSScriptRoot\obj\probe-package" }
+    $testDir = "$PSScriptRoot\obj\$Configuration\package-test"
+    $null = New-Item -ItemType Directory -Path $testDir -Force
+    Expand-ProbePackage "$releaseDir.zip" "$PSScriptRoot\bin\$Configuration\net10.0" $testDir
+    Write-Host 'PASS  release ZIP contains exactly the two freshly built plugin DLLs'
+    $clientAssembly = Join-Path $testDir "Liquidwarp-FrameSweep.dll"
     pwsh -NoProfile -NonInteractive -File "$PSScriptRoot\Tests\Test-Native.ps1" -SPTPath $SPTPath -ClientAssembly $clientAssembly
     if ($LASTEXITCODE -ne 0) { throw "Test-Native.ps1 failed ($LASTEXITCODE)" }
 }
