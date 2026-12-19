@@ -62,8 +62,10 @@ Each launch warmed up for 2,000 updates, then timed 50,000 updates individually 
 
 ### SPT 5.0 benchmark binaries
 
+These hashes identify the builds measured before the native DLL was renamed to `Liquidwarp-FrameSweep.Native.dll`.
+
 | File | SHA-256 |
 | --- | --- |
 | `GameAssembly.dll` | `7A3D51B010301B32A6B92879D86EF1E79B799D41DDAAD92EACE72A11DB7015A3` |
 | `Liquidwarp-FrameSweep.dll` | `F51A84505B512CBB26A0B255079EF4B1C998ED135CC3AA50A5A07DAB054AE1BA` |
-| `FrameSweep.Native.dll` | `EC9587E69830C6A0D3C4DED1447D06346442F788E37DC7ED3AF6CB362F2160C8` |
+| Native DLL | `EC9587E69830C6A0D3C4DED1447D06346442F788E37DC7ED3AF6CB362F2160C8` |

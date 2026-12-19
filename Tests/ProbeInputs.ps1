@@ -1,5 +1,5 @@
 function Expand-ProbePackage([string]$archivePath, [string]$buildDir, [string]$plugins) {
-    $names = 'Liquidwarp-FrameSweep.dll','FrameSweep.Native.dll'
+    $names = 'Liquidwarp-FrameSweep.dll','Liquidwarp-FrameSweep.Native.dll'
     $archive = [IO.Compression.ZipFile]::OpenRead($archivePath)
     try {
         if ($archive.Entries.Count -ne $names.Count) { throw 'Unexpected FrameSweep ZIP entry count.' }

@@ -42,16 +42,16 @@ internal static class MyModInfo
 
     <Target Name="BuildFrameSweepNative" BeforeTargets="CopyFilesToOutputDirectory" DependsOnTargets="FindNativeTools"
             Inputs="Native\FrameSweep.cpp;Native\TurnHistory.h;$(MSBuildThisFileFullPath)"
-            Outputs="$(TargetDir)FrameSweep.Native.dll">
+            Outputs="$(TargetDir)$(AssemblyName).Native.dll">
         <PropertyGroup>
-            <NativeObject>$(IntermediateOutputPath)FrameSweep.Native.obj</NativeObject>
+            <NativeObject>$(IntermediateOutputPath)$(AssemblyName).Native.obj</NativeObject>
             <NativeSource>$(MSBuildProjectDirectory)\Native\FrameSweep.cpp</NativeSource>
-            <NativeLinkFlags>/NOEXP /NOIMPLIB /OUT:"$(TargetDir)FrameSweep.Native.dll"</NativeLinkFlags>
+            <NativeLinkFlags>/NOEXP /NOIMPLIB /OUT:"$(TargetDir)$(AssemblyName).Native.dll"</NativeLinkFlags>
         </PropertyGroup>
         <MakeDir Directories="$(TargetDir);$(IntermediateOutputPath)" />
         <Exec Command='call "$(VcVars64)" &amp;&amp; cl.exe $(NativeCompileFlags) /LD /Fo"$(NativeObject)" "$(NativeSource)" /link $(NativeLinkFlags)' />
         <ItemGroup>
-            <FileWrites Include="$(NativeObject);$(TargetDir)FrameSweep.Native.dll" />
+            <FileWrites Include="$(NativeObject);$(TargetDir)$(AssemblyName).Native.dll" />
         </ItemGroup>
     </Target>
 
@@ -69,14 +69,14 @@ internal static class MyModInfo
 
     <Target Name="InstallMod" AfterTargets="PostBuildEvent" Condition="'$(InstallMod)' == 'True'">
         <Error Condition="'$(SPTPath)' == ''" Text="Missing SPT path" />
-        <Copy SourceFiles="$(TargetPath);$(TargetDir)FrameSweep.Native.dll" DestinationFolder="$(SPTPath)\$(ModDir)">
+        <Copy SourceFiles="$(TargetPath);$(TargetDir)$(AssemblyName).Native.dll" DestinationFolder="$(SPTPath)\$(ModDir)">
             <Output TaskParameter="CopiedFiles" ItemName="InstalledFiles" />
         </Copy>
         <Message Importance="High" Text="$(MSBuildProjectName) installed to @(InstalledFiles->'%(FullPath)')" />
     </Target>
 
     <Target Name="PackageRelease" AfterTargets="Build" Condition="'$(ModDir)' != '' and '$(PackageRelease)' == 'True'">
-        <Copy SourceFiles="$(TargetPath);$(TargetDir)FrameSweep.Native.dll" DestinationFolder="$(ReleaseDir)\$(ModDir)">
+        <Copy SourceFiles="$(TargetPath);$(TargetDir)$(AssemblyName).Native.dll" DestinationFolder="$(ReleaseDir)\$(ModDir)">
             <Output TaskParameter="CopiedFiles" ItemName="PackagedFiles" />
         </Copy>
         <Message Importance="High" Text="$(MSBuildProjectName) packaged to @(PackagedFiles->'%(FullPath)')" />

@@ -62,7 +62,7 @@ function Invoke-Probe {
     if ($PrepareOnly) { return }
 
     if ($VersionMismatchDirectory) {
-        foreach ($name in 'FrameSweep.Native.dll','Liquidwarp-FrameSweep.dll') {
+        foreach ($name in 'Liquidwarp-FrameSweep.Native.dll','Liquidwarp-FrameSweep.dll') {
             Copy-Item -LiteralPath (Join-Path $VersionMismatchDirectory $name) -Destination $plugins -Force
             try {
                 Invoke-ProbeClient -ExpectVersionMismatch
@@ -73,7 +73,7 @@ function Invoke-Probe {
         }
     }
     if ($GameplayBaselineDirectory) {
-        $names = 'FrameSweep.Native.dll','Liquidwarp-FrameSweep.dll'
+        $names = 'Liquidwarp-FrameSweep.Native.dll','Liquidwarp-FrameSweep.dll'
         try {
             foreach ($name in $names) {
                 Copy-Item -LiteralPath (Join-Path $GameplayBaselineDirectory $name) -Destination $plugins -Force

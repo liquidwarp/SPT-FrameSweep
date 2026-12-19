@@ -27,7 +27,7 @@ The `SprintAverage` adapter checks that execution is on the game thread, `RDX` p
 
 ### Calling a C++ replacement
 
-The sprint read runs entirely in the adapter. Other sites need a function from [`FrameSweep.Native.dll`](../Native/FrameSweep.cpp). Their adapters gather arguments from the registers or stack slots EFT uses at that point in the method.
+The sprint read runs entirely in the adapter. Other sites need a function from [`Liquidwarp-FrameSweep.Native.dll`](../Native/FrameSweep.cpp). Their adapters gather arguments from the registers or stack slots EFT uses at that point in the method.
 
 For example, the patched `CALL` to the `SpringTick` adapter saves the return address in EFT. The adapter keeps the spring in `RCX` and the time step in `XMM1`, copies the camera from `RBX` to `R8`, and puts the remaining tick count (`ESI - EDI`) in `R9D`. It then jumps to the C++ `SpringTick` function, which samples ADS sway, calls the original `BetterSpring.Process`, and returns directly to EFT.
 
@@ -65,7 +65,7 @@ The script looks for `clang-format` and `clang-tidy` on `PATH`, then in the VS C
 
 [C++ tests](../Tests/TurnHistoryTests.cpp) exercise the [production turn history](../Native/TurnHistory.h) directly, including fractional windows, direction changes, pauses and long frames. The [DLL tests](../Tests/NativeTiming.cs) call the compiled exports with simulated game callbacks. They check turn budgets and ADS impulses across frame schedules. Each fixed tick must advance the spring once. When a sample falls exactly on a tick boundary, the render call must apply it once.
 
-The [package check](../Tests/ProbeInputs.ps1) requires exactly `Liquidwarp-FrameSweep.dll` and `FrameSweep.Native.dll` under `BepInEx/plugins/` and compares both with the current build by size and SHA-256. `-Test` uses `obj/probe-package.zip`. Adding `-PackageRelease` checks the ZIP in `releases` instead.
+The [package check](../Tests/ProbeInputs.ps1) requires exactly `Liquidwarp-FrameSweep.dll` and `Liquidwarp-FrameSweep.Native.dll` under `BepInEx/plugins/` and compares both with the current build by size and SHA-256. `-Test` uses `obj/probe-package.zip`. Adding `-PackageRelease` checks the ZIP in `releases` instead.
 
 The [full offline suite](../Tests/Test-Native.ps1) compares the installed instructions with the 48982 reference layout. The native build and offline suite check the sizes and key field offsets of the 21-pointer binding table and the 40-byte shared inputs. The suite also changes clamp calls and stack operands in memory to exercise rejection and simulates independent method moves.
 

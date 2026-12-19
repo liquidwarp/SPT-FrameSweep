@@ -146,7 +146,7 @@ try {
     'PASS  independently relocated callers and destinations'
 } finally { $pe.Dispose(); $file.Dispose() }
 
-& "$PSScriptRoot/Test-Timing.ps1" -NativeLibrary (Join-Path (Split-Path $ClientAssembly) 'FrameSweep.Native.dll')
+& "$PSScriptRoot/Test-Timing.ps1" -NativeLibrary (Join-Path (Split-Path $ClientAssembly) 'Liquidwarp-FrameSweep.Native.dll')
 
 . "$PSScriptRoot\ProbeInputs.ps1"
 $fixture = Join-Path $PSScriptRoot '..\obj\test-probe-inputs'
