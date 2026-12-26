@@ -6,13 +6,13 @@ Credit: Jbobyh on https://www.youtube.com/watch?v=RgwlELSofV4
 
 ## Native patches
 
-FrameSweep 2.0.0 targets SPT 5.0 BE on Windows x64 and was tested on EFT build **48982**.
+FrameSweep targets SPT on Windows x64. The native [patches](Docs/PATCHES.md) were tested on EFT build **48982**.
 
 FrameSweep locates the game methods at startup, so updates can move them without requiring a new release. It checks the instructions inside each method, the functions they call, and the field offsets and virtual slots it uses. If a check fails, FrameSweep logs the mismatch and leaves all fixes disabled.
 
 ## Sprint turn limit
 
-EFT limits how far you can turn per mouse update while sprinting to  10° per update. With one update per frame, a fast swipe can turn twice as far in one second at 120 FPS as it can at 60 FPS.
+EFT limits sprint turns to 10° per mouse update. With one update per frame, a fast swipe can turn twice as far in one second at 120 FPS as it can at 60 FPS.
 
 | Actual FPS | Stock maximum turn per second | FrameSweep allowance per frame | FrameSweep maximum turn per second |
 | ---: | ---: | ---: | ---: |
@@ -32,7 +32,7 @@ EFT uses a turn cap for the current movement state. The effect is easiest to fee
 
 ## Sprint speed through turns
 
-EFT reduces your speed when turning while sprinting. It feeds its sprint speed curve the average horizontal angle turned over the last 60 rotation samples by default.
+EFT reduces your speed when turning while sprinting. By default, it averages horizontal turn angles over the last 60 rotation samples. The example assumes a steady 90° turn per second.
 
 | Actual FPS | Stock angle per sample | Stock history window | FrameSweep angle per sample | FrameSweep history window |
 | ---: | ---: | ---: | ---: | ---: |

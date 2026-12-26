@@ -1,29 +1,10 @@
-# FrameSweep performance on SPT 4.1 and 5.0
+# FrameSweep performance on SPT 5.0
 
-After warm-up, FrameSweep added **0 managed bytes per call** for local sprint input and active aim-down-sights (ADS) updates on both SPT 4.1 and 5.0.
+After warm-up, FrameSweep added **0 managed bytes per call** in the measured paths. With the fixes enabled, local sprint input added 0.033 µs per call, an active ADS spring tick added 0.109 µs and an active ADS camera update added 0.030 µs.
 
-## Overhead per call
+## Game-thread cost per call
 
-The measurements cover FrameSweep 1.0.0 on SPT 4.1 Vanilla (EFT 40743, Mono) and FrameSweep 2.0.0 on SPT 5.0 BE `0208cf7` (EFT 48982, IL2CPP). The table gives **additional game-thread time in µs per call** compared with the same game build running without FrameSweep. The modded runs used 60 reference FPS with the fixes enabled. A dash marks an operation measured separately only on 4.1. Small negative differences fall within launch-to-launch timing variation.
-
-| Operation | SPT 4.1 | SPT 5.0 |
-| --- | ---: | ---: |
-| Local sprint input, including the rotation write | 0.139 | 0.033 |
-| Local rotation setter alone | 0.098 | — |
-| Non-local rotation setter alone | 0.006 | 0.025 |
-| Sprint acceleration, including the curve lookup | 0.003 | — |
-| ADS spring tick during entry sway | 0.076 | 0.109 |
-| ADS camera update during entry sway | 0.077 | 0.030 |
-| ADS spring tick after sway settled | 0.057 | — |
-| ADS camera update after sway settled | −0.003 | — |
-
-On 4.1, all eight operations added 0 managed bytes per call after warm-up. On 5.0, the non-local setter also added 0 B. The first local rotation write after replacing a 60-sample turn-history buffer used 560 B with FrameSweep and 48 B on stock, a one-time difference of **512 B**. Subsequent writes used 48 B in both cases.
-
-Both profiles used disposable Windows Unity clients on the same machine. For warm-up, the benchmark ran each operation 1,000 times before measuring time or allocations. It then measured seven batches of 6,000 calls per launch. The reported overhead is the difference between the modded and stock means of two launch medians. The harness used `Stopwatch` for elapsed time and `GC.GetAllocatedBytesForCurrentThread()` for managed allocations.
-
-## Native ADS and sprint input on SPT 5.0
-
-The table gives absolute game-thread time and managed allocation per call after warm-up. The enabled cases used both turn limits and ADS overswing. The disabled cases switched all three off. Sprint-speed correction stayed enabled at 60 reference FPS.
+The benchmark compared FrameSweep 2.0.0 with stock on SPT 5.0 BE `0208cf7` (EFT 48982). Both used disposable Windows Unity clients on the same machine. The table shows time and managed bytes per call. The enabled cases used both turn limits and ADS overswing. The disabled cases switched all three off. Sprint-speed correction stayed enabled at 60 reference FPS.
 
 | Operation | Stock µs / B | FrameSweep µs / B |
 | --- | ---: | ---: |
@@ -35,7 +16,11 @@ The table gives absolute game-thread time and managed allocation per call after 
 | ADS camera update, disabled | 1.078 / 88 | 1.251 / 88 |
 | Non-local rotation setter | 0.461 / 88 | 0.486 / 88 |
 
-### Individual updates
+The first local rotation write after replacing a 60-sample turn-history buffer used 560 B with FrameSweep and 48 B on stock, a one-time difference of **512 B**. Subsequent writes used 48 B in both cases.
+
+Each launch warmed up for 1,000 calls per operation, then measured seven batches of 6,000 calls with `Stopwatch` and `GC.GetAllocatedBytesForCurrentThread()`. Each result averages two launch medians.
+
+## Individual updates
 
 With four active ADS spring ticks and one camera update, **p99.9 was 7.6–8.9 µs with FrameSweep and 8.3–8.4 µs on stock**. Across 100,000 updates per configuration, one FrameSweep update and three stock updates reached 1 ms. With ADS settled, FrameSweep measured 8.4–8.5 µs at p99.9 and every update finished within 1 ms.
 
@@ -60,7 +45,7 @@ Each launch warmed up for 2,000 updates, then timed 50,000 updates individually 
 | Settled ADS, 4 ticks + render | FrameSweep 1 | 2.50 | 5.30 | 8.40 | 546.80 | 0 | 0 / 0 |
 | Settled ADS, 4 ticks + render | FrameSweep 2 | 2.60 | 5.50 | 8.50 | 525.60 | 0 | 0 / 0 |
 
-### SPT 5.0 benchmark binaries
+## Benchmark binaries
 
 These hashes identify the builds measured before the native DLL was renamed to `Liquidwarp-FrameSweep.Native.dll`.
 
